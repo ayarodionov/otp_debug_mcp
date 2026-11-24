@@ -52,6 +52,10 @@ recorder and waits for a problem to show. Other clients list the same
 prompts in their own menus. `otp_debug_mcp --help` prints the same list
 of situations, and the settings.
 
+[docs/tutorial.md](docs/tutorial.md) is a short tutorial, from the first
+session to your own nodes, problems that come and go, and production,
+with best practices.
+
 The rest of this README is reference: [the tools](#tools), [setup for
 other clients](docs/clients.md) and [for production](docs/production.md),
 [what to ask in which situation](#usage-scenarios), and [more demos](#demo-targets).
