@@ -96,7 +96,7 @@ defmodule OtpDebugMcp.TestTarget do
   Start a target node. Options: `:name`, `:cookie`, `longnames: true` (as
   `name@127.0.0.1`), `:env` (environment variables, as `{name, value}`),
   `telemetry: true` (the telemetry application started), `bandit: true`
-  (Bandit and what it needs started), `phoenix: true` (Phoenix, LiveView and Bandit started), `cowboy: true` (Cowboy and cowboy_telemetry started), `yaws: true` (Yaws on the code path, to start embedded), `shackle: true` (shackle started), `postgrex: true` (Postgrex started), `riak: true` (riak_core started, alone), `recon: true`
+  (Bandit and what it needs started), `phoenix: true` (Phoenix, LiveView and Bandit started), `cowboy: true` (Cowboy and cowboy_telemetry started), `yaws: true` (Yaws on the code path, to start embedded), `shackle: true` (shackle started), `postgrex: true` (Postgrex started), `riak: true` (riak_core started, alone), `ring_logger: true` (logging to RingLogger, as on a Nerves device), `recon: true`
   (recon application loaded, as in a
   release that depends on it), `:args` (more VM flags, as charlists),
   `erlang: true` (the Elixir application isn't started, so the node looks
@@ -121,7 +121,11 @@ defmodule OtpDebugMcp.TestTarget do
         if(opts[:yaws], do: [lib_ebin(:yaws)], else: []) ++
         if(opts[:shackle], do: Enum.map(@shackle_apps, &lib_ebin/1), else: []) ++
         if(opts[:postgrex], do: Enum.map(@postgrex_apps, &lib_ebin/1), else: []) ++
-        if(opts[:riak], do: Enum.map([:riak_core, :poolboy, :riak_dt], &lib_ebin/1), else: [])
+        if(opts[:riak], do: Enum.map([:riak_core, :poolboy, :riak_dt], &lib_ebin/1), else: []) ++
+        if(opts[:ring_logger],
+          do: Enum.map([:ring_logger, :circular_buffer, :logger_backends], &lib_ebin/1),
+          else: []
+        )
 
     peer_opts = %{
       name: name,
@@ -172,6 +176,12 @@ defmodule OtpDebugMcp.TestTarget do
         {:ok, _} = call(target, :application, :ensure_all_started, [[:cowboy, :cowboy_telemetry]])
 
     if opts[:riak], do: start_riak(target)
+
+    # As a Nerves device logs: to RingLogger, through LoggerBackends.
+    if opts[:ring_logger] do
+      {:ok, _} = call(target, :application, :ensure_all_started, [:logger_backends])
+      {:ok, _} = call(target, LoggerBackends, :add, [RingLogger])
+    end
 
     for mod <- @fixtures do
       {^mod, bin, _} = :code.get_object_code(mod)

@@ -395,8 +395,9 @@ defmodule OtpDebugMcp.Tools do
     who failed and why, counted, with an example of each. Listens for
     duration_ms; with watch_minutes it keeps listening in the background
     instead, and later calls return what it caught. Also reads the newest
-    error entries of the node's log files, which hold what was logged
-    before. Listening adds a logger handler to the node, removed when the
+    error entries of the node's log files, and of RingLogger's in-memory
+    buffer on a node that logs there (Nerves devices do), which hold what
+    was logged before. Listening adds a logger handler to the node, removed when the
     window or watch ends; nothing is loaded there.
     """
     use Anubis.Server.Component, type: :tool
@@ -423,7 +424,12 @@ defmodule OtpDebugMcp.Tools do
     def perform(params, frame) do
       with {:ok, level} <- level(params[:level]),
            {:ok, result} <- run(params, level) do
-        Tools.json_response(frame, Map.merge(result, log_files(level)))
+        ring = ring_logger(level)
+
+        Tools.json_response(
+          frame,
+          result |> Map.merge(log_files(level, ring)) |> Map.merge(ring)
+        )
       else
         {:error, reason} -> Tools.error_response(frame, reason)
       end
@@ -507,11 +513,28 @@ defmodule OtpDebugMcp.Tools do
 
     defp hidden_levels(_), do: %{}
 
-    defp log_files(level) do
+    defp log_files(level, ring) do
       case Errors.log_files(level) do
-        {:ok, []} -> %{log_files: "none found: the node logs to its console only, or elsewhere"}
-        {:ok, files} -> %{log_files: files}
-        {:error, reason} -> %{log_files: "unreadable: #{OtpDebugMcp.Format.inspect(reason)}"}
+        {:ok, []} when is_map_key(ring, :ring_logger) ->
+          %{log_files: "none found: the node logs to RingLogger, in memory (see ring_logger)"}
+
+        {:ok, []} ->
+          %{log_files: "none found: the node logs to its console only, or elsewhere"}
+
+        {:ok, files} ->
+          %{log_files: files}
+
+        {:error, reason} ->
+          %{log_files: "unreadable: #{OtpDebugMcp.Format.inspect(reason)}"}
+      end
+    end
+
+    # Nerves devices keep their logs in RingLogger's buffer, not in a file.
+    defp ring_logger(level) do
+      case Errors.ring_logger(level) do
+        {:ok, :none} -> %{}
+        {:ok, ring} -> %{ring_logger: ring}
+        {:error, reason} -> %{ring_logger: "unreadable: #{OtpDebugMcp.Format.inspect(reason)}"}
       end
     end
 
@@ -528,6 +551,11 @@ defmodule OtpDebugMcp.Tools do
       A log group is one message logged from one place. log_files holds the \
       newest error entries of the node's log files, from before listening \
       started; entries are told apart by their format, so check the text. \
+      ring_logger, on a node that logs to RingLogger (Nerves devices do), \
+      holds the newest error entries of its in-memory buffer, also from \
+      before listening, grouped the same way, with when the first and the \
+      latest were logged (the node's clock); a reboot empties the buffer \
+      unless persist_path is set. \
       deadlocks are processes that crashed within 2 s of each other, each \
       while calling the next in a cycle (was_calling, with its request): \
       they waited on each other until a call timed out, and the others' \

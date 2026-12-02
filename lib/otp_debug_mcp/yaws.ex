@@ -119,7 +119,8 @@ defmodule OtpDebugMcp.Yaws do
                            calendar:datetime_to_gregorian_seconds(element(5, S))) =< 1],
           Expired = [S || S <- Kept, element(3, S) < Now],
           Ttls = lists:usort([element(4, S) || S <- Kept]),
-          #{count => N, memory_words => ets:info(yaws_session_server, memory),
+          #{count => N,
+            memory_bytes => ets:info(yaws_session_server, memory) * erlang:system_info(wordsize),
             sampled => length(Kept), used_once => length(Once), expired => length(Expired),
             ttls => lists:sublist(Ttls, 5)}
       end,
@@ -311,12 +312,11 @@ defmodule OtpDebugMcp.Yaws do
 
   # The counts at the end of the window, the sample from its start.
   defp sessions(s, last, elapsed) do
-    words = :erlang.system_info(:wordsize)
     now = last || s
 
     %{
       count: now.count,
-      memory_bytes: now.memory_words * words,
+      memory_bytes: now.memory_bytes,
       sampled: s.sampled,
       used_once: s.used_once,
       expired_still_kept: s.expired,

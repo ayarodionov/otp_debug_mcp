@@ -67,11 +67,12 @@ raw introspection when a purpose-built tool exists.
      healthy) → `recent_errors`: crashes grouped by who and why, with the
      stack and the arguments of a `function_clause`, logged errors and
      warnings with where they were logged, and the errors in the node's log
-     files from before it listened (an error at boot is there). For rare
-     errors, `watch_minutes` keeps listening in the background; call it
-     again later, and with `stop: true` when done. If `diagnose`'s `logs`
-     check says no file keeps the node's logs, errors from before you
-     connected are gone: start the watch early.
+     files from before it listened (an error at boot is there), or in
+     RingLogger's in-memory buffer on a Nerves device (`ring_logger`). For
+     rare errors, `watch_minutes` keeps listening in the background; call
+     it again later, and with `stop: true` when done. If `diagnose`'s
+     `logs` check says no file and no RingLogger keeps the node's logs,
+     errors from before you connected are gone: start the watch early.
    - A fix or deploy that doesn't seem to take → `stale_code` (in
      `diagnose`): modules whose `.beam` on the code path differs from the
      code running, and processes still in a module's old code after a hot

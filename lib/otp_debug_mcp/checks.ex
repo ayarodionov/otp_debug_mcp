@@ -694,7 +694,17 @@ defmodule OtpDebugMcp.Checks do
             end,
           files: files
         }
-        |> then(&if(files == [], do: Map.put(&1, :note, @no_log_file), else: &1))
+
+      findings =
+        case OtpDebugMcp.Errors.ring_logger(nil) do
+          {:ok, ring} when is_map(ring) ->
+            findings
+            |> Map.put(:ring_logger, ring)
+            |> then(&if(files == [], do: Map.put(&1, :note, ring_note(ring)), else: &1))
+
+          _ ->
+            if files == [], do: Map.put(findings, :note, @no_log_file), else: findings
+        end
 
       status = if primary in @hiding_errors, do: :warning, else: :ok
 
@@ -704,7 +714,10 @@ defmodule OtpDebugMcp.Checks do
       handler and where it writes, and the log files found (handlers' files,
       and a release's run_erl console log), with their size and last write.
       recent_errors reads these files' newest error entries, so errors from
-      before anyone listened are there. With no file, only the console has
+      before anyone listened are there. ring_logger, on a node that logs to
+      RingLogger (Nerves devices do), is its in-memory buffer: how many
+      entries it holds of how many it keeps, and the file it's saved to, if
+      any; recent_errors reads its errors too. With no file, only the console has
       them: a terminal, or a container's log (docker logs, kubectl logs).
       Next step: recent_errors; for problems that come and go, start it with
       watch_minutes early, so it catches the next one.
@@ -919,16 +932,17 @@ defmodule OtpDebugMcp.Checks do
 
   # Largest ETS tables by memory.
   def run(:ets_tables) do
+    # ets:info/2 gives memory in words of the target's size: 4 bytes on a
+    # 32-bit VM (a Raspberry Pi Zero or a BeagleBone under Nerves), 8 on 64.
     code = """
-    lists:sublist(
-      lists:reverse(lists:keysort(2,
-        [{ets:info(T, name), ets:info(T, memory), ets:info(T, size), ets:info(T, owner)}
-         || T <- ets:all(), ets:info(T, memory) =/= undefined])), 10).
+    {erlang:system_info(wordsize),
+     lists:sublist(
+       lists:reverse(lists:keysort(2,
+         [{ets:info(T, name), ets:info(T, memory), ets:info(T, size), ets:info(T, owner)}
+          || T <- ets:all(), ets:info(T, memory) =/= undefined])), 10)}.
     """
 
-    with {:ok, tables} <- remote_eval(code) do
-      wordsize = 8
-
+    with {:ok, {wordsize, tables}} <- remote_eval(code) do
       top =
         for {name, mem_words, size, owner} <- tables do
           %{
@@ -1359,7 +1373,7 @@ defmodule OtpDebugMcp.Checks do
         )
 
       {:ok, {how, events, processes}} ->
-        long_schedules_result(how, events, processes)
+        long_schedules_result(how, events, processes, target_wordsize(events))
 
       err ->
         error_result(:long_schedules, err)
@@ -1671,7 +1685,18 @@ defmodule OtpDebugMcp.Checks do
     }
   end
 
-  defp long_schedules_result(how, events, processes) do
+  # A long_gc event's heap_size is in the target's words. Asked only when
+  # there is one to convert.
+  defp target_wordsize(events) do
+    if Enum.any?(events, &match?({_, :long_gc, _}, &1)) do
+      case Target.rpc(:erlang, :system_info, [:wordsize]) do
+        {:ok, w} when w in [4, 8] -> w
+        _ -> nil
+      end
+    end
+  end
+
+  defp long_schedules_result(how, events, processes, wordsize) do
     who = Map.new(processes, fn {pid, initial, info} -> {pid, {initial, info}} end)
 
     # This tool's own remote calls run in erpc processes.
@@ -1705,7 +1730,14 @@ defmodule OtpDebugMcp.Checks do
 
     gcs =
       for {w, :long_gc, info} <- events do
-        %{pid: Format.inspect(w), ms: info[:timeout], heap_words: info[:heap_size]}
+        heap = info[:heap_size]
+
+        %{
+          pid: Format.inspect(w),
+          ms: info[:timeout],
+          heap_words: heap,
+          heap_bytes: if(is_integer(heap) and is_integer(wordsize), do: heap * wordsize)
+        }
         |> Map.merge(describe_process(w, who))
       end
       |> Enum.sort_by(&(-&1.ms))
@@ -2033,6 +2065,19 @@ defmodule OtpDebugMcp.Checks do
   # In Erlang syntax and depth-limited, like trace lines.
   defp exit_reason(reason),
     do: %{exit_reason: Format.erlang(~c"~9999tP", [reason, 20], chars_limit: 1500)}
+
+  # The logs note for a node with no log file that logs to RingLogger.
+  defp ring_note(ring) do
+    kept = if ring[:max_size], do: " (it keeps the last #{ring.max_size})", else: ""
+
+    saved =
+      if ring[:persist_path],
+        do: ", saved to #{ring.persist_path} now and then",
+        else: ", lost when the node restarts: no persist_path is set"
+
+    "No file, but RingLogger holds #{ring.entries_in_buffer} entries in memory#{kept}" <>
+      "#{saved}. recent_errors reads its errors, from before anyone listened."
+  end
 
   @doc """
   Evaluate an Erlang expression string on the target, with `bindings` as

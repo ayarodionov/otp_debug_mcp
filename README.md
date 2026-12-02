@@ -459,6 +459,11 @@ Notes:
   runs the server as a pod in the app's namespace for each session,
   with the cookie from the app's Secret. [Targets in Kubernetes](docs/production.md#targets-in-kubernetes)
   has the set-up, the permissions it needs, and port forwarding.
+- **Nerves devices.** [docs/nerves.md](docs/nerves.md) starts distribution
+  on a device, on the local network or on loopback behind `nerves_ssh`
+  (with the one SSH option that lets the tunnel through), and says what
+  differs there: `recent_errors` reads RingLogger's in-memory log, crash
+  dumps sit on the device, and 32-bit boards.
 - **Pids look the same everywhere.** Every tool prints the target's pids
   and ports the way the target itself does (`<0.107.0>`), matching trace
   output and `remote_eval`, and `process_info` accepts them as given.

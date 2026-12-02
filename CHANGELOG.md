@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+Nerves devices.
+
+- `recent_errors` reads RingLogger's in-memory buffer, where Nerves
+  devices (and other nodes that use RingLogger) keep their logs instead of
+  a file: the errors logged before anyone listened, under `ring_logger`,
+  grouped as the log files' are, with when the first and the latest were
+  logged. Only the newest 300 matching entries leave the node, each cut at
+  1,500 bytes. Before, on such a node, `log_files` said "none found" and
+  those errors were out of reach.
+- The `logs` check (in `diagnose`) shows RingLogger's buffer: how many
+  entries it holds of how many it keeps, and its `persist_path`. Its note
+  no longer says errors from before connecting are gone when RingLogger
+  has them.
+- Sizes counted in words are right on 32-bit nodes (a Raspberry Pi Zero
+  or a BeagleBone under Nerves): the `ets_tables` check, the heap of a
+  long garbage collection (`long_schedules`, and its conclusion), and
+  Yaws's cookie sessions assumed 8-byte words, and Yaws used the server's
+  word size, not the node's. On a 32-bit node they were twice too large.
+- docs/nerves.md: connecting to a device on the local network, or on
+  loopback through `nerves_ssh` (whose daemon refuses `ssh -L` until
+  `tcpip_tunnel_in` allows it), and what is different on a device.
+
 ## 0.15.0
 
 Time and trust. A flight recorder that keeps what a node did while

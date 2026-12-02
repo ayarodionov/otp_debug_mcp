@@ -199,7 +199,7 @@ defmodule OtpDebugMcp.ConclusionsTest do
             scheduled_in: "{Thumbs, :resize, 2}"
           }
         ],
-        long_gcs: [%{pid: "<0.71.0>", ms: 90, heap_words: 131_072_000}],
+        long_gcs: [%{pid: "<0.71.0>", ms: 90, heap_words: 262_144_000, heap_bytes: 1_048_576_000}],
         busy_ports: []
       })
     ]

@@ -424,8 +424,8 @@ defmodule OtpDebugMcp.Conclusions do
           :warning,
           [
             "A garbage collection of #{named(p)} took #{count(ms)} ms" <>
-              case p[:heap_words] do
-                words when is_integer(words) -> ", on a heap of #{mb(words * 8)}."
+              case p[:heap_bytes] do
+                bytes when is_integer(bytes) -> ", on a heap of #{mb(bytes)}."
                 _ -> "."
               end
           ],

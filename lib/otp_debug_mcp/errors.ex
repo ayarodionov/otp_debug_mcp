@@ -416,6 +416,173 @@ defmodule OtpDebugMcp.Errors do
       else: groups
   end
 
+  ## RingLogger
+
+  # RingLogger (Nerves devices log to it, and some other Elixir nodes) keeps
+  # the last log entries in a ring buffer in memory, not in a file: what
+  # was logged before anyone listened is there. The entries are filtered
+  # and cut short on the node, so a slow link carries only the errors.
+  # Entries are maps in current RingLogger and {Level, {Module, Message,
+  # Time, Metadata}} in old versions; :warn is Elixir's old name for warning.
+  @ring_logger ~S"""
+  case whereis('Elixir.RingLogger.Server') of
+    undefined -> none;
+    _ ->
+      Level = fun(warn) -> warning; (L) -> L end,
+      Rank = fun(L) ->
+        case lists:dropwhile(fun(X) -> X =/= Level(L) end, Levels) of
+          [] -> length(Levels) + 1;
+          Rest -> length(Levels) - length(Rest)
+        end
+      end,
+      Text = fun(M) when is_binary(M) -> M;
+                (M) -> try unicode:characters_to_binary(M) of
+                         B when is_binary(B) -> B;
+                         _ -> iolist_to_binary(io_lib:format("~tp", [M]))
+                       catch _:_ -> iolist_to_binary(io_lib:format("~tp", [M]))
+                       end
+             end,
+      Cut = fun(B) when byte_size(B) > MaxEntry -> binary:part(B, 0, MaxEntry); (B) -> B end,
+      Where = fun(Md) when is_list(Md) ->
+                    [{K, V} || {K, V} <- Md, lists:member(K, [mfa, file, line])];
+                 (Md) when is_map(Md) -> maps:to_list(maps:with([mfa, file, line], Md));
+                 (_) -> []
+              end,
+      Entry = fun(#{level := L, message := M} = E) ->
+                    {Level(L), maps:get(module, E, undefined), M,
+                     maps:get(timestamp, E, undefined), maps:get(metadata, E, [])};
+                 ({L, {Mod, M, T, Md}}) -> {Level(L), Mod, M, T, Md};
+                 (_) -> skip
+              end,
+      All = try 'Elixir.RingLogger':get(0, 0) catch _:_ -> [] end,
+      Matching = [{L, Mod, Cut(Text(M)), T, Where(Md)}
+                  || E <- All, {L, Mod, M, T, Md} <- [Entry(E)], Rank(L) =< Rank(Min)],
+      Kept = lists:nthtail(max(0, length(Matching) - MaxEntries), Matching),
+      Config = try gen_server:call('Elixir.RingLogger.Server', config, 5000)
+               catch _:_ -> undefined end,
+      Env = application:get_env(logger, 'Elixir.RingLogger', []),
+      Persist = case is_list(Env) of
+        true -> proplists:get_value(persist_path, Env);
+        false -> undefined
+      end,
+      {ok, length(All), length(Matching), Kept, Config, Persist}
+  end.
+  """
+
+  @ring_entries 300
+
+  @doc """
+  The newest entries at `level` and above in RingLogger's buffer, grouped,
+  or `:none` if the node doesn't run RingLogger. With `level` nil, only how
+  full the buffer is and how it's set up.
+  """
+  def ring_logger(level) do
+    bindings = [
+      Levels: @levels,
+      Min: level || :emergency,
+      MaxEntry: @max_entry,
+      MaxEntries: if(level, do: @ring_entries, else: 0)
+    ]
+
+    case Checks.remote_eval(@ring_logger, bindings) do
+      {:ok, :none} ->
+        {:ok, :none}
+
+      {:ok, {:ok, total, matching, kept, config, persist}} ->
+        about =
+          %{entries_in_buffer: total}
+          |> put_config(config)
+          |> put_if(persist not in [nil, :undefined], :persist_path, to_string(persist))
+
+        if level do
+          read =
+            if matching > length(kept),
+              do: "the newest #{length(kept)} of #{matching}",
+              else: "all #{matching}"
+
+          {:ok,
+           Map.merge(about, %{matching_entries: matching, read: read, groups: ring_groups(kept)})}
+        else
+          {:ok, about}
+        end
+
+      err ->
+        err
+    end
+  end
+
+  defp put_config(about, %{max_size: max} = config) do
+    buffers =
+      for {name, %{levels: levels, max_size: size}} <- Map.get(config, :buffers, %{}),
+          into: %{},
+          do: {name, %{levels: levels, max_size: size}}
+
+    about
+    |> Map.put(:max_size, max)
+    |> put_if(buffers != %{}, :buffers, buffers)
+  end
+
+  defp put_config(about, _), do: about
+
+  # Entries saying the same (but for numbers and pids) at the same level
+  # from the same module together, in the order they first appear, with
+  # when the first and the latest were logged (the node's clock, as Logger
+  # stamped them: local time unless the node logs in UTC).
+  defp ring_groups(entries) do
+    groups =
+      entries
+      |> Enum.with_index()
+      |> Enum.group_by(fn {{level, mod, msg, _t, _md}, _} ->
+        {level, mod, normalize(to_string_lossy(msg))}
+      end)
+      |> Enum.map(fn {_key, [{{level, mod, msg, t, md}, at} | _] = all} ->
+        {{_, _, latest, latest_t, _}, _} = List.last(all)
+        many? = length(all) > 1
+
+        %{level: level, entries: length(all), first: truncate(to_string_lossy(msg), @max_entry)}
+        |> put_if(ring_where(mod, md), :where, ring_where(mod, md))
+        |> put_if(logged_at(t), :first_at, logged_at(t))
+        |> put_if(many?, :latest, truncate(to_string_lossy(latest), @max_entry))
+        |> put_if(many? && logged_at(latest_t), :latest_at, logged_at(latest_t))
+        |> Map.put(:at, at)
+      end)
+      |> Enum.sort_by(& &1.at)
+      |> Enum.map(&Map.delete(&1, :at))
+
+    # The first groups, and the newest.
+    if length(groups) > @entries_per_file,
+      do: Enum.take(groups, 5) ++ Enum.take(groups, 5 - @entries_per_file),
+      else: groups
+  end
+
+  defp ring_where(mod, md) do
+    md = if is_list(md), do: md, else: []
+
+    case {md[:mfa], md[:file], md[:line]} do
+      {{m, f, a}, file, line} when is_atom(m) and is_atom(f) and is_integer(a) ->
+        function(m, f, a) <> line(file, line)
+
+      {_, file, line} when is_binary(file) or (is_list(file) and file != []) ->
+        file_name(file) <> line_only(line)
+
+      _ when is_atom(mod) and mod not in [nil, :undefined, Logger] ->
+        Format.inspect(mod)
+
+      _ ->
+        nil
+    end
+  end
+
+  defp logged_at({{y, mo, d}, {h, mi, s, ms}}) do
+    with {:ok, date} <- Date.new(y, mo, d), {:ok, time} <- Time.new(h, mi, s, {ms * 1000, 3}) do
+      "#{date} #{Time.to_iso8601(time)}"
+    else
+      _ -> nil
+    end
+  end
+
+  defp logged_at(_), do: nil
+
   @doc "A file's modification time, as `log_setup/0` gives it, in ISO 8601."
   def modified_at(utc), do: modified(utc)
 
