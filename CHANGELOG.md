@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
-Nerves devices.
+Nerves devices. `recent_errors` reads RingLogger, the in-memory log a
+Nerves device keeps instead of a file, so errors from before anyone
+connected are within reach; sizes counted in words are right on 32-bit
+boards; and docs/nerves.md shows how to reach a device, on the local
+network or through `nerves_ssh`.
 
 - `recent_errors` reads RingLogger's in-memory buffer, where Nerves
   devices (and other nodes that use RingLogger) keep their logs instead of
