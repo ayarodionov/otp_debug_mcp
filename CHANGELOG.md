@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.16.1
+
+A Nerves device to try it on, and a supervisor that restarted a child
+once is no longer called a crash loop.
 
 - examples/nerves: a greenhouse controller set up as a Nerves device
   (RingLogger, `nerves_ssh`, distribution on loopback) on a 32-bit ARM VM
