@@ -33,3 +33,6 @@ otp_debug_mcp-*.tar
 /examples/books/ebin/
 /examples/erlang/deploy/ebin/
 /blind-results/
+/examples/nerves/greenhouse/_build/
+/examples/nerves/greenhouse/deps/
+/examples/nerves/.state/

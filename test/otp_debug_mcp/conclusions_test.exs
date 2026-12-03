@@ -160,6 +160,37 @@ defmodule OtpDebugMcp.ConclusionsTest do
     assert stuck.conclusion =~ ":stuck_sup didn't answer"
   end
 
+  test "one restart in a supervisor's window isn't called a crash loop" do
+    # nerves_ssh's daemon failing once at boot, then starting.
+    once = %{
+      supervisor: "NervesSSH.Supervisor",
+      application: :nerves_ssh,
+      max_restarts: 3,
+      max_seconds: 5,
+      restarts_in_window: 0,
+      last_restart_seconds_ago: 40,
+      at_limit: false,
+      restarting_children: []
+    }
+
+    loop = %{once | supervisor: "Greenhouse.Sensors", restarts_in_window: 13, max_seconds: 60}
+
+    results = [
+      check(:supervisor_restarts, :warning, %{restarted: [once, loop], unresponsive: []})
+    ]
+
+    assert [restarted, looping] = Conclusions.from(results)
+    assert restarted.severity == :warning
+
+    assert restarted.conclusion ==
+             "The supervisor NervesSSH.Supervisor (application nerves_ssh) restarted a child " <>
+               "40 s ago, its only restart in its last 5 s window: not a loop now, unless it " <>
+               "fails again."
+
+    refute restarted.conclusion =~ "crash loop"
+    assert looping.conclusion =~ "A crash loop under the supervisor Greenhouse.Sensors"
+  end
+
   test "CPU saturation names the busiest process, and garbage collection if it's much" do
     busy = for i <- 1..4, do: %{scheduler: i, usage: 0.97}
 

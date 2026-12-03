@@ -53,7 +53,8 @@ Contents:
 33. [Callers waiting behind one slow request](#33-callers-waiting-behind-one-slow-request)
 34. [RabbitMQ: a memory alarm, a consumer with no prefetch, a queue nobody reads](#34-rabbitmq-a-memory-alarm-a-consumer-with-no-prefetch-a-queue-nobody-reads)
 35. [Sockets: Nagle's delay, an active socket flooding its owner, a blocked export](#35-sockets-nagles-delay-an-active-socket-flooding-its-owner-a-blocked-export)
-36. [Cleaning up](#cleaning-up)
+36. [Nerves: a sensor that doesn't answer, an uploader that can't keep up](#36-nerves-a-sensor-that-doesnt-answer-an-uploader-that-cant-keep-up)
+37. [Cleaning up](#cleaning-up)
 
 ---
 
@@ -3041,6 +3042,85 @@ the export is limited to the loader's kilobyte a second; with
 
 The agent changed nothing on the node.
 
+## 36. Nerves: a sensor that doesn't answer, an uploader that can't keep up
+
+```sh
+examples/nerves/run.sh start
+```
+
+A greenhouse controller set up as a Nerves device is: a release whose
+only log is RingLogger, `nerves_ssh`, and distribution started by the
+application on loopback, port 9100. It runs on a 32-bit ARM VM in
+Docker, which publishes only its SSH port; `run.sh` opens the tunnel to
+port 9100 ([docs/nerves.md](nerves.md), "Through SSH"). The humidity
+sensor on its I2C bus doesn't answer, which the bus scan logs once at
+boot; the driver then crashes on every empty reading. The uploader waits
+for each reading's acknowledgement, 400 ms, while 20 readings a second
+arrive. The server was started with `ERL_FLAGS="-erl_epmd_port 9100"`.
+
+> Our greenhouse controller is a Nerves device: greenhouse@127.0.0.1,
+> through the SSH tunnel that's open (cookie greenhousedemo). Its
+> dashboard shows no humidity at all, and the temperatures it reports lag
+> further and further behind. Find out why.
+
+Only the otp-debug tools were allowed. The session took 76 seconds
+(recorded with `scripts/blind_eval.py --cases nerves`).
+
+**`connect`** (through the tunnel), then **`diagnose`**, whose
+conclusions name both symptoms' processes:
+
+```json
+[{"severity": "warning",
+  "conclusion": "Greenhouse.Uploader (<0.912.0>) can't keep up: its mailbox holds 1,933 messages and grows by 17 a second. It is in prim_inet:recv0/3. 100% of the messages sent to it come from Greenhouse.Climate (<0.915.0>), as messages {:reading, _, _, _}."},
+ {"severity": "warning",
+  "conclusion": "A crash loop under the supervisor Greenhouse.Sensors (application greenhouse): 20 restarts in the last 60 s, the last 3 s ago. Its limit is 100, so nothing fails over and the loop goes on. Restarting now: Greenhouse.Humidity, which exited with {function_clause,[{'Elixir.Greenhouse.Humidity',convert,[<<>>],...}"}]
+```
+
+Then **`process_info`** and **`module_code`** on the uploader (it sends
+a reading and waits in `gen_tcp:recv` for `"ack\n"`), **`port_info`**
+and **`trace_port`** on its socket (an ack every 403 ms or so), and
+**`module_code`** on `Greenhouse.Humidity`, `Greenhouse.Climate` and
+`Greenhouse.Bus`: the crash says `convert/1` got `<<>>`, not why. That
+was in **`recent_errors`**, at level `info`: on a device the log is
+RingLogger's buffer, and `ring_logger` has what was logged at boot,
+before anyone connected:
+
+```json
+{"ring_logger": {"entries_in_buffer": 57, "max_size": 1024, "read": "all 57",
+  "groups": [
+    {"level": "error", "entries": 1, "first_at": "2026-12-03 00:05:19.040",
+     "where": "Greenhouse.Bus.init/1 (lib/greenhouse/bus.ex:25)",
+     "first": "i2c-1: no answer from the HDC1080 humidity sensor at 0x40 (nak): check its cable. Its readings will be empty."},
+    {"level": "info", "entries": 1, "first": "i2c-1: TMP102 temperature sensor at 0x48"},
+    {"level": "info", "entries": 1, "first": "uplink: connected over the cellular modem"},
+    {"level": "error", "entries": 1, "first": "[NervesSSH] :ssd.daemon failed: {:error, ~c\"No host key available\"}"},
+    "...",
+    {"level": "error", "entries": 51, "first_at": "2026-12-03 00:05:22.067", "latest_at": "2026-12-03 00:07:52.472",
+     "first": "GenServer Greenhouse.Humidity terminating\n** (FunctionClauseError) no function clause matching in Greenhouse.Humidity.convert/1 ..."}]}}
+```
+
+**The answer.** Two faults. The HDC1080 at 0x40 never answered (the
+boot log says to check its cable), so every read returns an empty
+binary, `convert/1` matches only 16 bits, and the driver dies before
+sending a reading: 51 crashes since boot, under a supervisor whose limit
+of 100 a minute keeps it going. And `Greenhouse.Climate` sends 20
+readings a second while the uploader, one round trip of about 400 ms
+each, sends 2.5: its mailbox grows by 17 a second, each reading waits
+behind the ones before it, and the dashboard falls further behind (about
+15 minutes two minutes after boot, the session estimated). It noted the
+one `nerves_ssh` failure at boot as unrelated.
+
+**Fixes.**
+
+- **Humidity:** the sensor's cable, then a reboot so the bus scan runs
+  again; and a driver that reports the sensor as missing instead of
+  crashing on `<<>>`.
+- **Temperature:** read it far less often than 20 times a second; send
+  what is queued as one batch with one ack, or don't wait for each ack;
+  and bound the backlog, keeping the newest reading per sensor.
+
+The agent changed nothing on the node.
+
 ---
 
 ## Cleaning up
@@ -3052,8 +3132,9 @@ examples/erlang/run.sh stop
 
 stops every Elixir and Erlang demo node, and `examples/emqx/run.sh stop`,
 `examples/ejabberd/run.sh stop`, `examples/rabbitmq/run.sh stop`,
-`examples/container/run.sh stop` and `examples/sockets/run.sh stop`
-remove the Docker ones. The other languages' demos
+`examples/container/run.sh stop`, `examples/sockets/run.sh stop` and
+`examples/nerves/run.sh stop` remove the Docker ones (the last closes
+its SSH tunnel too). The other languages' demos
 (`examples/erlang`, `examples/gleam`, `examples/lfe`) have the same
 bugs and more, each with its own `run.sh`; see the
 [demo targets](../README.md#demo-targets) table.

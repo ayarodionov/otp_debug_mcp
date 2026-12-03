@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- examples/nerves: a greenhouse controller set up as a Nerves device
+  (RingLogger, `nerves_ssh`, distribution on loopback) on a 32-bit ARM VM
+  in Docker, reached through an SSH tunnel. A humidity sensor driver in a
+  crash loop whose cause was logged once at boot, and an uploader that
+  can't keep up. Walkthrough 36, and a blind case.
+- A supervisor with one restart in its window is no longer called a crash
+  loop: `diagnose` said "A crash loop ... 0 restarts in the last 5 s" for
+  `nerves_ssh` restarting its daemon once at boot. It now says the child
+  was restarted once, which is not a loop unless it fails again; two or
+  more restarts in the window, or a supervisor at its limit, are still a
+  crash loop.
+
 ## 0.16.0
 
 Nerves devices. `recent_errors` reads RingLogger, the in-memory log a

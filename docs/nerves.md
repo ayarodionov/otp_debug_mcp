@@ -13,6 +13,9 @@ over Erlang distribution. Nerves doesn't start distribution, so the device
 needs a few lines for that. This page has two ways to do it, and what is
 different about a device once you're connected.
 
+[examples/nerves](../examples/nerves) is a device to try it on: a
+greenhouse controller set up this way, on a 32-bit ARM VM in Docker.
+
 - [On the same network](#on-the-same-network)
 - [Through SSH](#through-ssh)
 - [What is different on a device](#what-is-different-on-a-device)

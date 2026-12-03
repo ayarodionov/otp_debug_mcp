@@ -292,25 +292,9 @@ defmodule OtpDebugMcp.Conclusions do
     looping =
       for s <- sups[:restarted] || [],
           s[:at_limit] || (s[:last_restart_seconds_ago] || @recent_s + 1) <= @recent_s do
-        conclusion(
-          if(s[:at_limit], do: :critical, else: :warning),
-          [
-            "A crash loop under the supervisor #{s.supervisor}" <>
-              if(s[:application], do: " (application #{s.application})", else: "") <>
-              ": #{count(s.restarts_in_window)} restarts in the last #{s.max_seconds} s, " <>
-              "the last #{s.last_restart_seconds_ago} s ago.",
-            if(s[:at_limit],
-              do:
-                "It is at its limit of #{s.max_restarts}: one more crash and it gives up, " <>
-                  "which stops all its children.",
-              else: "Its limit is #{s.max_restarts}, so nothing fails over and the loop goes on."
-            ),
-            restarting_sentence(s[:restarting_children])
-          ],
-          [:supervisor_restarts],
-          "recent_errors for the crash reports; trace_calls on the crashing function, " <>
-            "with exceptions: true, for the arguments it fails on."
-        )
+        if s[:at_limit] || (s[:restarts_in_window] || 0) >= 2,
+          do: crash_loop(s),
+          else: restarted_once(s)
       end
 
     stuck =
@@ -327,6 +311,48 @@ defmodule OtpDebugMcp.Conclusions do
       end
 
     looping ++ stuck
+  end
+
+  defp supervisor_named(s),
+    do: s.supervisor <> if(s[:application], do: " (application #{s.application})", else: "")
+
+  defp crash_loop(s) do
+    conclusion(
+      if(s[:at_limit], do: :critical, else: :warning),
+      [
+        "A crash loop under the supervisor #{supervisor_named(s)}" <>
+          ": #{count(s.restarts_in_window)} restarts in the last #{s.max_seconds} s, " <>
+          "the last #{s.last_restart_seconds_ago} s ago.",
+        if(s[:at_limit],
+          do:
+            "It is at its limit of #{s.max_restarts}: one more crash and it gives up, " <>
+              "which stops all its children.",
+          else: "Its limit is #{s.max_restarts}, so nothing fails over and the loop goes on."
+        ),
+        restarting_sentence(s[:restarting_children])
+      ],
+      [:supervisor_restarts],
+      "recent_errors for the crash reports; trace_calls on the crashing function, " <>
+        "with exceptions: true, for the arguments it fails on."
+    )
+  end
+
+  # One restart in the supervisor's window: a child that failed once and
+  # came back, or a loop slower than the window, which only another look
+  # tells apart (the supervisor forgets restarts older than its window).
+  defp restarted_once(s) do
+    conclusion(
+      :warning,
+      [
+        "The supervisor #{supervisor_named(s)} restarted a child " <>
+          "#{s.last_restart_seconds_ago} s ago, its only restart in its last " <>
+          "#{s.max_seconds} s window: not a loop now, unless it fails again.",
+        restarting_sentence(s[:restarting_children])
+      ],
+      [:supervisor_restarts],
+      "recent_errors for why it failed; run_check supervisor_restarts again in a while " <>
+        "to see whether it restarts again."
+    )
   end
 
   defp restarting_sentence([_ | _] = children) do
