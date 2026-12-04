@@ -58,10 +58,10 @@ For the form:
 
 Answers to have ready (not for the form):
 
-1. It can over-claim from one sample, and it can't see past the node: the network, the OS, the database's own side. `diagnose` says only what a check measured, answers end with what wasn't verified, and a blind case is added for every mistake found.
+1. It can over-claim from one sample, and it can't see past the node: the network, the OS, the database's own side. And it believes what the tools show it. On ejabberd, a mailbox check would say a client connection was fine: 3 messages in its mailbox, while 16,286 waited in the queue ejabberd's p1_server keeps on the heap. The ejabberd tool now reads that queue. So `diagnose` says only what a check measured, answers end with what wasn't verified, and a blind case is added for every mistake found.
 2. Tool output goes to the provider: process state, traced arguments, ETS rows, log lines. `diagnose`'s mailbox check counts messages by shape, never content, and the cookie can stay in the environment. With secrets in process state, use read-only mode and keep `process_info`'s state off.
 3. Yes: read-only mode first, then `OTP_DEBUG_MCP_CONFIRM=changes` when tracing is needed, the audit log on, and `remote_eval` off.
-4. Any MCP client works: Cursor, Copilot, Claude Desktop (docs/clients.md). Without an agent, the checks are recon's ideas made explicit, and walkthroughs.md shows each by hand.
+4. Any MCP client works: Cursor, Copilot, Claude Desktop (docs/clients.md). Without an agent, `scripts/mcp_call.py` calls the tools directly from a script, and docs/walkthroughs.md shows what each one returns. The checks themselves are recon's and *Erlang in Anger*'s ideas, written down.
 5. A demo node with the bug, a check that measures it, a conclusion that says what it means, and a blind case that proves an agent finds it from the symptom alone.
 
 ## Level
@@ -114,7 +114,6 @@ If the form has a notes field, use this:
 
 ## Before submitting
 
-- Fill in the bio.
 - Check the numbers against the repository on the day: 36 blind cases,
   28 s for the shop session.
 - If Sessionize asks for a session format or track, choose the
