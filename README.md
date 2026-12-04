@@ -56,6 +56,13 @@ of situations, and the settings.
 session to your own nodes, problems that come and go, and production,
 with best practices.
 
+**Questions, ideas, feedback:** [Discussions](https://github.com/ayarodionov/otp_debug_mcp/discussions).
+Ask in [Q&A](https://github.com/ayarodionov/otp_debug_mcp/discussions/categories/q-a),
+suggest a check or a system to support in [Ideas](https://github.com/ayarodionov/otp_debug_mcp/discussions/categories/ideas),
+or tell what it found on your system in [Show and tell](https://github.com/ayarodionov/otp_debug_mcp/discussions/categories/show-and-tell).
+If the agent named the wrong cause or missed one, [open an issue](https://github.com/ayarodionov/otp_debug_mcp/issues/new/choose):
+each such report becomes a demo and a blind case.
+
 The rest of this README is reference: [the tools](#tools), [setup for
 other clients](docs/clients.md) and [for production](docs/production.md),
 [what to ask in which situation](#usage-scenarios), and [more demos](#demo-targets).

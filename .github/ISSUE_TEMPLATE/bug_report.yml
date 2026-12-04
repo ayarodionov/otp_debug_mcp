@@ -1,0 +1,30 @@
+name: Bug report
+description: A tool failed, crashed, or the server didn't start or connect.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The tool, its arguments, and the error or output. Leave out cookies and secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it (optional)
+      description: On a demo node from examples/, if it happens there too.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: otp_debug_mcp (`otp_debug_mcp --version`), the node's OTP and Elixir, the OS, the client.
+      placeholder: otp_debug_mcp 0.15.0, OTP 27, Elixir 1.18, macOS 15, Claude Code
+    validations:
+      required: true

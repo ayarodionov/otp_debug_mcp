@@ -1,0 +1,44 @@
+name: Wrong or missed diagnosis
+description: The agent named the wrong cause, or missed a real one.
+labels: ["diagnosis"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These reports are the most useful there are: each one becomes a demo
+        node and a blind case, so the next agent gets it right. Leave out
+        anything secret (cookies, hostnames, data from process state).
+  - type: textarea
+    id: symptom
+    attributes:
+      label: The symptom you gave
+      description: What you asked the agent, as you wrote it.
+    validations:
+      required: true
+  - type: textarea
+    id: said
+    attributes:
+      label: What it concluded
+      description: Its answer, or the part that was wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: The real cause
+      description: What it turned out to be, and how you found it.
+    validations:
+      required: true
+  - type: textarea
+    id: tools
+    attributes:
+      label: The tool calls (optional)
+      description: The tools it called, and any output that misled it.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: otp_debug_mcp (`otp_debug_mcp --version`), the node's OTP and Elixir, the client.
+      placeholder: otp_debug_mcp 0.15.0, OTP 27, Elixir 1.18, Claude Code
+    validations:
+      required: true

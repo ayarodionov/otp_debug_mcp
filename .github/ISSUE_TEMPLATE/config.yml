@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question
+    url: https://github.com/ayarodionov/otp_debug_mcp/discussions/categories/q-a
+    about: How to set it up, connect to a node, or read what it says.
+  - name: Suggest an idea
+    url: https://github.com/ayarodionov/otp_debug_mcp/discussions/categories/ideas
+    about: A check it should know, a system it should support, anything it could do better.
+  - name: Share how you use it
+    url: https://github.com/ayarodionov/otp_debug_mcp/discussions/categories/show-and-tell
+    about: A problem it found (or missed) on your system.
