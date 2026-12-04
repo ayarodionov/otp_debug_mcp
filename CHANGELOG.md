@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.16.2
 
+Clearer when a client can't ask, and a place to talk about the project.
+
+- Questions, ideas and feedback have a place: the README links to the
+  repository's Discussions (Q&A, Ideas, Show and tell), and new issues
+  start from a form, either a wrong or missed diagnosis (the symptom
+  given, what the agent concluded, the real cause) or a bug report.
 - A client that can't show a form, such as one on MCP 2025-11-25, gets a
   refusal that says why: the MCP version it speaks (forms during a tool
   call need 2026-07-28), or that it doesn't declare elicitation. For
