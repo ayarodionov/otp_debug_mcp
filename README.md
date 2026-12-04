@@ -214,8 +214,10 @@ like `lists` or `gen_server`.
 
 The dialog needs a client that can ask you mid-call: one using MCP
 2026-07-28 with form elicitation, as Claude Code does. Other clients get a
-refusal and nothing is loaded. In `claude -p` there's nobody to answer, so
-loads are always refused. [Walkthrough 4](docs/walkthroughs.md#4-trying-the-fix-on-the-live-node)
+refusal and nothing is loaded: it names the MCP version the client speaks,
+and says what to do instead (another client, or `l(Module)` in a remote
+shell). In `claude -p` there's nobody to answer, so loads are always
+refused. [Walkthrough 4](docs/walkthroughs.md#4-trying-the-fix-on-the-live-node)
 is a whole recorded session of it.
 
 ### Asking before every step
@@ -254,7 +256,8 @@ client's own permission prompt, an "always allow" in the client doesn't
 skip it, and the dialog says what the step does to the node. It needs a
 client that can ask you mid-call (MCP 2026-07-28 form elicitation, as
 Claude Code does): other clients, and `claude -p`, where nobody can
-answer, get a refusal and nothing runs.
+answer, get a refusal and nothing runs. The refusal names the MCP version
+the client speaks and the settings that work with it.
 
 Clients also have their own per-call prompts, which work alongside it.
 Claude Code asks before each MCP tool call unless you allowed the tool:

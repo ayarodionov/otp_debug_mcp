@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- A client that can't show a form, such as one on MCP 2025-11-25, gets a
+  refusal that says why: the MCP version it speaks (forms during a tool
+  call need 2026-07-28), or that it doesn't declare elicitation. For
+  `load_module` it says how to load the fix instead: another client, or
+  `l(Module)` in a remote shell on the node. With `OTP_DEBUG_MCP_CONFIRM`,
+  which settings work with that client. Both tell the agent not to retry.
+  Before, `load_module` said only that the client "can't", and a user
+  could think a dialog was waiting that their client didn't show.
+
 ## 0.16.1
 
 A Nerves device to try it on, and a supervisor that restarted a child

@@ -161,8 +161,11 @@ directory as a skill if your plan has skills.
   runs. See the [README](../README.md#asking-before-every-step).
 - **`load_module` asks you to approve each load** in a dialog, using MCP
   2026-07-28 form elicitation. A client that can't do that gets a
-  refusal, and nothing is loaded. Claude Code can; check your client's
-  release notes for MCP 2026-07-28 and elicitation support.
+  refusal, and nothing is loaded; the refusal says which MCP version the
+  client speaks. Claude Code can; check your client's release notes for
+  MCP 2026-07-28 and elicitation support. Until then, load a fix by hand:
+  copy the .beam onto the node's code path and run `l(Module)` in a
+  remote shell.
 - **`remote_eval` stays off** (the default) unless it's a development node:
   it's enabled only by `OTP_DEBUG_MCP_ALLOW_EVAL=true` in the server's
   environment.

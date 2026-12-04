@@ -141,7 +141,14 @@ defmodule OtpDebugMcp.LoadModuleTest do
 
   test "refuses outright when the client can't ask the user", %{target: target, beams: beams} do
     assert {:error, text} = call_tool(Tools.LoadModule, %{path: beams[2]})
-    assert text =~ "can't. Nothing was loaded."
+    assert text =~ "Nothing was loaded."
+    assert version(target) == 1
+
+    # A client of an earlier protocol: told which, and what to do instead.
+    assert {:error, text} = call_tool(Tools.LoadModule, %{path: beams[2]}, older_client_frame())
+    assert text =~ "it speaks MCP 2025-11-25, and a form during a tool call needs MCP 2026-07-28"
+    assert text =~ "don't retry"
+    assert text =~ "l(Module)"
     assert version(target) == 1
   end
 

@@ -45,4 +45,14 @@ defmodule OtpDebugMcp.ToolCase do
 
     %{frame | context: context}
   end
+
+  @doc """
+  The frame of a request from a client of an earlier protocol (MCP
+  2025-11-25) that declares elicitation, but can't be sent a form mid-call
+  the way this server asks.
+  """
+  def older_client_frame do
+    frame = form_client_frame()
+    put_in(frame.context.protocol_version, "2025-11-25")
+  end
 end

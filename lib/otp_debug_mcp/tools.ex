@@ -2252,7 +2252,6 @@ defmodule OtpDebugMcp.Tools do
 
     require Logger
 
-    alias Anubis.Protocol.Registry
     alias Anubis.Server.{Frame, InputRequired}
     alias OtpDebugMcp.{CodeLoad, Format, Target, Tools, Tracer}
 
@@ -2301,17 +2300,20 @@ defmodule OtpDebugMcp.Tools do
       end
     end
 
-    # The approval is the user's answer to a form the client shows them,
-    # which only clients of the stateless protocol era (MCP 2026-07-28) can
-    # be sent mid-call. Without one there's no way to ask, so no loading.
+    # The approval is the user's answer to a form the client shows them.
+    # Without one there's no way to ask, so no loading.
     defp can_ask(frame) do
-      if Registry.era(frame.context.protocol_version || "") == {:ok, :stateless} and
-           Frame.client_supports?(frame, "elicitation") do
-        :ok
-      else
-        {:error,
-         "load_module needs an MCP client that can ask the user to approve each load " <>
-           "(form elicitation, MCP 2026-07-28), and this one can't. Nothing was loaded."}
+      case OtpDebugMcp.Approval.why_client_cannot_ask(frame) do
+        nil ->
+          :ok
+
+        why ->
+          {:error,
+           "Nothing was loaded. load_module asks the user to approve each load, in a form the " <>
+             "MCP client shows, and this client can't show one: #{why}. Tell the user, and don't " <>
+             "retry. To load the fix they can use a client on MCP 2026-07-28 (Claude Code is " <>
+             "one), or load it by hand, as without this tool: copy the .beam onto the node's " <>
+             "code path and, in a remote shell on the node, run l(Module) (IEx: l Module)."}
       end
     end
 

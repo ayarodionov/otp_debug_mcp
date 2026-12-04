@@ -129,17 +129,42 @@ defmodule OtpDebugMcp.Approval do
 
   defp tool_name(tool), do: tool |> Module.split() |> List.last() |> Macro.underscore()
 
-  # Same condition as load_module's: only clients of the stateless protocol
-  # era (MCP 2026-07-28) can be sent a form mid-call.
+  # Only clients of the stateless protocol era (MCP 2026-07-28) that declare
+  # elicitation can be sent a form mid-call.
   defp can_ask(frame) do
-    if Registry.era(frame.context.protocol_version || "") == {:ok, :stateless} and
-         Frame.client_supports?(frame, "elicitation") do
-      :ok
-    else
-      {:error,
-       "this server asks the user before #{if mode() == :all, do: "every step", else: "each step that changes something on the node"} " <>
-         "(OTP_DEBUG_MCP_CONFIRM=#{mode()}), and this MCP client can't ask (form elicitation, " <>
-         "MCP 2026-07-28). Nothing was run."}
+    case why_client_cannot_ask(frame) do
+      nil ->
+        :ok
+
+      why ->
+        {:error,
+         "Nothing was run. This server asks the user before " <>
+           "#{if mode() == :all, do: "every step", else: "each step that changes something on the node"} " <>
+           "(OTP_DEBUG_MCP_CONFIRM=#{mode()}), in a form the MCP client shows, and this client can't " <>
+           "show one: #{why}. Tell the user, and don't retry. They can use a client on MCP " <>
+           "2026-07-28 (Claude Code is one), or register this server again with " <>
+           "OTP_DEBUG_MCP_CONFIRM=off, or with OTP_DEBUG_MCP_READ_ONLY=true to refuse every step " <>
+           "that changes the node without asking."}
+    end
+  end
+
+  @doc """
+  Why this client can't be shown a form mid-call, in words for the user, or
+  nil if it can: forms need MCP 2026-07-28 and the elicitation capability.
+  """
+  def why_client_cannot_ask(frame) do
+    version = frame.context.protocol_version
+
+    cond do
+      Registry.era(version || "") != {:ok, :stateless} ->
+        "it speaks MCP #{version || "(a version it didn't say)"}, and a form during a tool call " <>
+          "needs MCP 2026-07-28"
+
+      not Frame.client_supports?(frame, "elicitation") ->
+        "it speaks MCP #{version} but doesn't declare the elicitation capability that shows forms"
+
+      true ->
+        nil
     end
   end
 

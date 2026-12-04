@@ -62,6 +62,27 @@ defmodule OtpDebugMcp.ApprovalTest do
     assert {:error, text} = call_tool(Tools.RunCheck, %{check: "process_count"})
     assert text =~ "OTP_DEBUG_MCP_CONFIRM=all"
     assert text =~ "Nothing was run"
+
+    assert {:error, text} =
+             call_tool(Tools.RunCheck, %{check: "process_count"}, older_client_frame())
+
+    assert text =~ "it speaks MCP 2025-11-25"
+    assert text =~ "OTP_DEBUG_MCP_CONFIRM=off"
+  end
+
+  test "why a client can't ask: its protocol, or no elicitation" do
+    assert OtpDebugMcp.Approval.why_client_cannot_ask(form_client_frame()) == nil
+
+    assert OtpDebugMcp.Approval.why_client_cannot_ask(older_client_frame()) =~
+             "it speaks MCP 2025-11-25, and a form during a tool call needs MCP 2026-07-28"
+
+    no_forms = put_in(form_client_frame().context.client_capabilities, %{})
+
+    assert OtpDebugMcp.Approval.why_client_cannot_ask(no_forms) =~
+             "it speaks MCP 2026-07-28 but doesn't declare the elicitation capability"
+
+    assert OtpDebugMcp.Approval.why_client_cannot_ask(Anubis.Server.Frame.new()) =~
+             "(a version it didn't say)"
   end
 
   test "changes: asks only for steps that do something on the node" do
