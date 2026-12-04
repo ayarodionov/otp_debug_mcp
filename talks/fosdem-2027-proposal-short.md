@@ -88,8 +88,8 @@ questions.
 10. **Blind sessions as tests.** The agent gets only the symptom and the
     tools; its conclusion must name the cause. One case per demo,
     `scripts/blind_eval.py`, about $0.35 a session.
-11. **What they caught.** The mailbox that wasn't the queue, LiveView
-    memory that looked flat, RabbitMQ acks misread: each passed its unit
-    tests and failed in front of an agent.
+11. **What they caught.** The mailbox that wasn't the queue and
+    LiveView memory that looked flat: each passed its unit tests and
+    failed in front of an agent.
 12. **Try it, and questions.** Releases, Docker image, `claude mcp add`;
     run it on a real system and tell me what it got wrong.

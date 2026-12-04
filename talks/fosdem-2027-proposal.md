@@ -123,10 +123,12 @@ About 22 slides for the 40-minute slot. A 20-minute version keeps slides
     quota is spent in 12 ms of a 100 ms period, then nothing runs.
     Health check 81 ms late against 7.7 ms with `+S 1:1`. cgroup
     `cpu.stat` gives throttled periods.
-12. **Unacknowledged is in memory.** RabbitMQ with no prefetch: 20,000
-    delivered-but-unacked orders, a memory alarm, every publisher
-    blocked. The agent first read the growth as "acks nothing"; adding
-    the ack rate fixed that.
+12. **Unacknowledged is in memory.** RabbitMQ with no prefetch: the
+    queue shows 0 messages ready, yet 20,696 orders, 170 MB, are
+    delivered but unacked, held in RabbitMQ's memory: it delivers 318 a
+    second, the consumer acks 50. Near the watermark, a memory alarm
+    blocks every publisher. The signal: delivered and acked rates side
+    by side, not the queue's length.
 13. **The pattern.** Each lesson is "measure the thing itself, not a
     proxy". Each became a tool, a test and a demo.
 
@@ -146,9 +148,9 @@ About 22 slides for the 40-minute slot. A 20-minute version keeps slides
 17. **Blind sessions.** The demo starts, the agent gets the symptom and
     only the otp-debug tools, in an empty directory; the conclusion must
     name the cause. `scripts/blind_eval.py`, one case per walkthrough.
-18. **What they caught.** The ejabberd mailbox, the flat LiveView
-    memory, the RabbitMQ ack misreading: each passed its unit tests and
-    failed in front of an agent.
+18. **What they caught.** The ejabberd mailbox and the flat LiveView
+    memory: each passed its unit tests and failed in front of an
+    agent.
 19. **What it costs.** About 45–90 seconds and $0.35 a session; a few
     dollars for the whole suite; not in CI.
 20. **Where the agent still gets it wrong.** It reads demo simulators as
