@@ -1024,7 +1024,7 @@ defmodule OtpDebugMcp.CrashDump do
 
   defp heap_term("F" <> rest, _ctx, limits) do
     {n, ":" <> rest} = hex(rest)
-    <<chars::binary-size(n), rest::binary>> = rest
+    <<chars::binary-size(^n), rest::binary>> = rest
 
     case Float.parse(chars) do
       {f, _} -> {f, rest, limits}
@@ -1156,7 +1156,7 @@ defmodule OtpDebugMcp.CrashDump do
 
   defp atom("A" <> rest) do
     {n, ":" <> rest} = hex(rest)
-    <<name::binary-size(n), rest::binary>> = rest
+    <<name::binary-size(^n), rest::binary>> = rest
     {String.to_atom(name), rest}
   end
 
@@ -1210,7 +1210,7 @@ defmodule OtpDebugMcp.CrashDump do
 
   defp hex_digits(text) do
     size = hex_length(text, 0)
-    <<digits::binary-size(size), rest::binary>> = text
+    <<digits::binary-size(^size), rest::binary>> = text
     {digits, rest}
   end
 

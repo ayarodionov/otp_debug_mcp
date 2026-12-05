@@ -68,7 +68,7 @@ defmodule OtpDebugMcp.Amqp do
   # (a delivery's header and body) are skipped.
   defp expect(s, channel, class, meth) do
     {:ok, <<kind, ch::16, size::32>>} = :gen_tcp.recv(s, 7, 5_000)
-    {:ok, <<payload::binary-size(size), 0xCE>>} = :gen_tcp.recv(s, size + 1, 5_000)
+    {:ok, <<payload::binary-size(^size), 0xCE>>} = :gen_tcp.recv(s, size + 1, 5_000)
 
     case {kind, ch, payload} do
       {1, ^channel, <<^class::16, ^meth::16, _::binary>>} ->

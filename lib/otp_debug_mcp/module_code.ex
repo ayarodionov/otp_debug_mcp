@@ -644,7 +644,7 @@ defmodule OtpDebugMcp.ModuleCode do
 
       true ->
         size = (b >>> 5) + 2
-        <<value::size(size * 8), rest::binary>> = rest
+        <<value::size(^size * 8), rest::binary>> = rest
         {tag, value, rest}
     end
   end
