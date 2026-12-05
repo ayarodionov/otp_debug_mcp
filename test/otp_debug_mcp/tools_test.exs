@@ -57,6 +57,8 @@ defmodule OtpDebugMcp.ToolsTest do
     assert {:ok, pid} = Tools.resolve_process("stuck_mailbox")
     assert is_pid(pid)
     {:ok, named} = TestTarget.call(target, Ticker, :start, [OtpDebugMcp.Fixtures.Named, 1_000])
+    # A second Ticker left running would also show in other tests' traces of Ticker.
+    on_exit(fn -> TestTarget.call(target, GenServer, :stop, [named]) end)
     assert {:ok, ^named} = Tools.resolve_process("OtpDebugMcp.Fixtures.Named")
     assert {:ok, ^named} = Tools.resolve_process("Elixir.OtpDebugMcp.Fixtures.Named")
   end
