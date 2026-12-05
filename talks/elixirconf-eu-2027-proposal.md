@@ -71,7 +71,9 @@ You don't need any AI background.
 
 ## Short bio
 
-Kept out of the repository: write it on Sessionize, 200–1000 characters.
+444 characters, within 200–1000.
+
+I have been a Staff Engineer at Samsung Ads since 2022. Before that, I was a Principal Software Engineer at nextVortex (2014–2022) and a Senior Program Developer at SWIFT, the global financial messaging network (2002–2014). I studied at Moscow School No. 2 and hold a PhD in Physics and Mathematics from Moscow State University. I am the author of otp_debug_mcp, an open source MCP server that lets AI agents debug live Erlang and Elixir nodes.
 
 ## Notes for the reviewers
 
