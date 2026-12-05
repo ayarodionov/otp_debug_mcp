@@ -7,13 +7,19 @@ on:
 
 jobs:
   test:
-    name: Tests (OTP ${{ matrix.otp }})
+    name: Tests (OTP ${{ matrix.otp }}, Elixir ${{ matrix.elixir }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         # Isolated trace sessions, which the tests expect, need OTP 27+.
+        # The tests' target nodes run the same Elixir as the server, so
+        # each Elixir here is also a target's.
         otp: ["27", "28"]
+        elixir: ["1.19"]
+        include:
+          - otp: "28"
+            elixir: "1.20"
     env:
       MIX_ENV: test
     steps:
@@ -21,13 +27,13 @@ jobs:
       - uses: erlef/setup-beam@v1
         with:
           otp-version: ${{ matrix.otp }}
-          elixir-version: "1.19"
+          elixir-version: ${{ matrix.elixir }}
       - uses: actions/cache@v6
         with:
           path: |
             deps
             _build
-          key: mix-test-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}
+          key: mix-test-${{ matrix.otp }}-${{ matrix.elixir }}-${{ hashFiles('mix.lock') }}
       # Yaws, a test dependency, compiles a PAM driver.
       - run: sudo apt-get update && sudo apt-get install -y libpam0g-dev
       - run: mix deps.get
@@ -261,8 +267,13 @@ jobs:
         run: docker logs otp29
 
   release:
-    name: Release over MCP stdio
+    name: Release over MCP stdio (Elixir ${{ matrix.elixir }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The release and the demo nodes it's tried on, built with each.
+        elixir: ["1.19", "1.20"]
     env:
       MIX_ENV: prod
     steps:
@@ -270,14 +281,14 @@ jobs:
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "28"
-          elixir-version: "1.19"
+          elixir-version: ${{ matrix.elixir }}
           gleam-version: "1.19.2"
       - uses: actions/cache@v6
         with:
           path: |
             deps
             _build
-          key: mix-prod-28-${{ hashFiles('mix.lock') }}
+          key: mix-prod-28-${{ matrix.elixir }}-${{ hashFiles('mix.lock') }}
       - run: mix deps.get --only prod
       - run: mix release --overwrite
       - name: Smoke test against the Elixir demo node
