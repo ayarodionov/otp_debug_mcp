@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.3
+
+Builds and passes its tests on Elixir 1.20.
+
+- Elixir 1.20 wants a variable used in a binary's size pinned
+  (`size(^n)`); five places that weren't now are, so it compiles without
+  warnings there. CI builds and tests with Elixir 1.19 and 1.20, and the
+  release's smoke test runs against a demo node built with each.
+- A test that could catch another test's process in its trace, and so
+  fail now and then, no longer can.
+
 ## 0.16.2
 
 Clearer when a client can't ask, and a place to talk about the project.
