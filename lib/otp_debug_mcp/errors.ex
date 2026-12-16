@@ -706,8 +706,24 @@ defmodule OtpDebugMcp.Errors do
     )
   end
 
+  # The VM's report of a process killed at its max_heap_size opens with
+  # "Process: <pid> on node ...", which says nothing of what happened.
+  defp heap_kill(first, text) do
+    if text =~ ~r/Context:\s+maximum heap size reached/ do
+      sizes =
+        for {label, key} <- [{"Max Heap Size", "max"}, {"Total Heap Size", "heap"}],
+            [_, n] <- [Regex.run(~r/#{label}:\s+(\d+)/, text)],
+            do: "#{key} #{n} words"
+
+      "killed at its maximum heap size (max_heap_size: #{Enum.join(sizes, ", ")}): " <>
+        String.trim(first)
+    else
+      first
+    end
+  end
+
   defp describe_entry(%{kind: :log} = e, _names) do
-    first = e.text |> String.split("\n", parts: 2) |> hd()
+    first = e.text |> String.split("\n", parts: 2) |> hd() |> heap_kill(e.text)
     where = location(e)
     Map.merge(e, %{key: {:log, where, normalize(first)}, where: where, first_line: first})
   end

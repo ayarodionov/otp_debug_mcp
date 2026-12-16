@@ -37,7 +37,7 @@ defmodule OtpDebugMcp.ToolsTest do
         do: assert(check in checks, "#{check} isn't a check")
 
     for tool <-
-          ~w(phoenix bandit cowboy ranch yaws postgrex mnesia shackle rabbitmq emqx ejabberd),
+          ~w(phoenix hologram bandit cowboy ranch yaws postgrex mnesia shackle rabbitmq emqx ejabberd),
         do: assert(tool in tools)
   end
 

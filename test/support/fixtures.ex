@@ -1912,3 +1912,141 @@ defmodule OtpDebugMcp.Fixtures.SocketShop do
     :gen_tcp.controlling_process(l, owner)
   end
 end
+
+defmodule OtpDebugMcp.Fixtures.HoloShop do
+  @moduledoc """
+  Hologram's realtime processes, as a Hologram app runs them: its PubSub,
+  the subscription registry, the handshake and tombstone tables, and the
+  registry of sync sessions. A compiled Hologram app isn't needed for
+  them: they are started here as Hologram.Application starts them.
+
+  A tab's stream is played by a process that does what Hologram's SSE
+  process does when a tab connects: it takes the heap cap Hologram puts on
+  it, attaches to the subscription registry and subscribes to the
+  channels it binds. One that reads stands for a tab that keeps up;
+  `:blocked`, for a stream stuck writing to a client that reads nothing
+  (it waits for one reply, and every message wakes it to look); `{:slow,
+  ms}`, for one whose every write takes `ms`.
+  """
+
+  alias Hologram.Realtime
+  alias Hologram.Realtime.{Handshake, SubscriptionRegistry, SSE, Tombstone}
+  alias Hologram.Sync.Sessions
+
+  def start do
+    parent = self()
+
+    spawn(fn ->
+      {:ok, _} =
+        Supervisor.start_link(
+          [
+            {Phoenix.PubSub, name: Hologram.PubSub},
+            Handshake,
+            SubscriptionRegistry,
+            Tombstone,
+            Sessions.child_spec(name: Hologram.Sync.SessionRegistry)
+          ],
+          strategy: :one_for_one
+        )
+
+      send(parent, :started)
+      Process.sleep(:infinity)
+    end)
+
+    receive do
+      :started -> :ok
+    after
+      5_000 -> :timeout
+    end
+  end
+
+  @doc "Opens `n` tabs' streams bound to `channel`; `reading:` `:blocked` or `{:slow, ms}` for ones that don't keep up."
+  def open(n, channel, opts \\ []) do
+    reading = Keyword.get(opts, :reading, true)
+    user = Keyword.get(opts, :user)
+    parent = self()
+
+    pids =
+      for i <- 1..n do
+        spawn(fn ->
+          SSE.configure_backpressure_safety_net()
+          instance = "instance-#{System.unique_integer([:positive])}"
+          cid = "page-#{i}"
+
+          channels =
+            SubscriptionRegistry.attach_connection(instance, "session-#{i}", user, self(), [
+              {{channel, cid}, user}
+            ])
+
+          for c <- channels,
+              do: Phoenix.PubSub.subscribe(Hologram.PubSub, Realtime.channel_topic(c))
+
+          send(parent, {:open, self()})
+
+          case reading do
+            true -> read()
+            :blocked -> receive(do: (:never -> :ok))
+            {:slow, ms} -> slow(ms)
+          end
+        end)
+      end
+
+    for pid <- pids do
+      receive do
+        {:open, ^pid} -> :ok
+      after
+        5_000 -> :timeout
+      end
+    end
+
+    pids
+  end
+
+  defp read do
+    receive do
+      _ -> read()
+    end
+  end
+
+  defp slow(ms) do
+    receive do
+      _ ->
+        Process.sleep(ms)
+        slow(ms)
+    end
+  end
+
+  @doc "Broadcasts `count` actions on `channel`, `per_second` a second, each with `items` items."
+  def feed(channel, count, items, per_second) do
+    spawn(fn ->
+      payload = Enum.to_list(1..items)
+
+      for _ <- 1..count do
+        Realtime.broadcast_action(channel, :add_items, %{items: payload})
+        Process.sleep(div(1_000, per_second))
+      end
+    end)
+
+    :ok
+  end
+
+  @doc "Starts `n` sync sessions for `user`, each a process that waits."
+  def sessions(n, user) do
+    parent = self()
+
+    for _ <- 1..n do
+      spawn(fn ->
+        :ok = Sessions.register(user)
+        send(parent, {:session, self()})
+        Process.sleep(:infinity)
+      end)
+    end
+    |> Enum.map(fn pid ->
+      receive do
+        {:session, ^pid} -> pid
+      after
+        5_000 -> :timeout
+      end
+    end)
+  end
+end

@@ -61,6 +61,8 @@ defmodule OtpDebugMcp.MixProject do
       {:postgrex, "~> 0.22.4", only: :test, runtime: false},
       {:riak_core, "~> 0.11.1", hex: :riak_core_lite, only: :test, runtime: false},
       {:riak_dt, "~> 2.1", only: :test, runtime: false},
+      # Hologram's realtime processes (subscription registry, PubSub), on a target node.
+      {:hologram, "~> 0.13.2", only: :test, runtime: false},
       # RingLogger, the in-memory log of Nerves devices, on a target node.
       {:ring_logger, "~> 0.11.7", only: :test, runtime: false},
       {:logger_backends, "~> 1.0", only: :test, runtime: false}

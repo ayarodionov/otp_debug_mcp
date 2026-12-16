@@ -97,6 +97,13 @@ raw introspection when a purpose-built tool exists.
      pages, a route that never runs → `phoenix`: LiveViews by view
      (memory, growth, the assigns holding it), slow LiveView callbacks
      and channel messages, shadowed routes, PubSub fan-out.
+   - A Hologram app: updates reaching some tabs late or not at all, tabs
+     reconnecting, memory growing with open tabs → `hologram`: the tabs'
+     server-sent event streams that are behind (broadcasts waiting, the
+     heap against the cap at which Hologram kills a stream; one blocked
+     writing to its client goes past the cap), streams closed in the
+     window, the busiest channels, commands parked waiting for a stream
+     to attach, sync sessions.
    - In a container (Docker, Kubernetes): latency spikes with moderate CPU,
      OOM kills → `diagnose`'s `vm_config` first: schedulers against the
      CPU quota and how often the kernel throttles it, memory against the

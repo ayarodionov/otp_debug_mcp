@@ -77,6 +77,7 @@ category that's large:
 | `atom` | atoms created from input | `atom_table` |
 | nothing: the OS sees far more than `erlang:memory()` reports | allocator fragmentation: carriers kept alive by a few live blocks | `allocator_fragmentation` |
 | `processes`, on a Phoenix node with LiveViews | assigns that grow for as long as a page is open | `phoenix` |
+| `processes`, on a Hologram node | tabs' streams holding broadcasts their clients haven't read | `hologram` |
 
 It then takes a `snapshot`, waits under real load, and diffs it. A single
 large number is a guess; a number that keeps growing across diffs is the
@@ -90,6 +91,19 @@ as the page is open, so a list that gains an item with every PubSub
 message grows in every open tab. Against the LiveView demo
 (`examples/elixir/run.sh live`), it found an orders dashboard whose
 `orders` assign kept every order since the page opened (walkthrough 31).
+
+On a Hologram node, a page's state lives in the browser, and what holds
+memory on the server is one process per open tab: the request of its
+server-sent event stream, which writes every broadcast on the tab's
+channels to the client. `hologram` finds the streams that are behind,
+with the broadcasts waiting in their mailbox, how fast that grows, and
+their heap against the cap Hologram sets on a stream (1,000,000 words,
+8 MB). At the cap the VM kills the stream when it next garbage-collects,
+and the tab reconnects, losing what was waiting; `recent_errors` shows
+the kills. But a process garbage-collects only when it runs, so a
+stream blocked writing to a client that reads nothing goes past the cap,
+and keeps growing until it runs again. In a test, one blocked in a
+receive reached three times the cap and was still alive.
 
 **Watch out.** `binary_leak` forces a garbage collection in every process.
 That's cheap, but say so if the node is under pressure.

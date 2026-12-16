@@ -38,6 +38,7 @@ defmodule OtpDebugMcp.TestTarget do
     OtpDebugMcp.Fixtures.CowboyShop,
     OtpDebugMcp.Fixtures.RanchShop,
     OtpDebugMcp.Fixtures.PhxShop,
+    OtpDebugMcp.Fixtures.HoloShop,
     OtpDebugMcp.Fixtures.PhxShop.Page,
     OtpDebugMcp.Fixtures.PhxShop.Router,
     OtpDebugMcp.Fixtures.PhxShop.UserSocket,
@@ -79,6 +80,9 @@ defmodule OtpDebugMcp.TestTarget do
     :jason
   ]
 
+  # Hologram's realtime processes, for `hologram: true`, beside Phoenix's.
+  @hologram_apps [:hologram, :uuid, :gproc, :decimal, :file_system]
+
   # Bandit and what it runs on, for `bandit: true`.
   @bandit_apps [
     :bandit,
@@ -96,7 +100,7 @@ defmodule OtpDebugMcp.TestTarget do
   Start a target node. Options: `:name`, `:cookie`, `longnames: true` (as
   `name@127.0.0.1`), `:env` (environment variables, as `{name, value}`),
   `telemetry: true` (the telemetry application started), `bandit: true`
-  (Bandit and what it needs started), `phoenix: true` (Phoenix, LiveView and Bandit started), `cowboy: true` (Cowboy and cowboy_telemetry started), `yaws: true` (Yaws on the code path, to start embedded), `shackle: true` (shackle started), `postgrex: true` (Postgrex started), `riak: true` (riak_core started, alone), `ring_logger: true` (logging to RingLogger, as on a Nerves device), `recon: true`
+  (Bandit and what it needs started), `phoenix: true` (Phoenix, LiveView and Bandit started), `hologram: true` (Hologram loaded, its realtime processes left to `OtpDebugMcp.Fixtures.HoloShop`), `cowboy: true` (Cowboy and cowboy_telemetry started), `yaws: true` (Yaws on the code path, to start embedded), `shackle: true` (shackle started), `postgrex: true` (Postgrex started), `riak: true` (riak_core started, alone), `ring_logger: true` (logging to RingLogger, as on a Nerves device), `recon: true`
   (recon application loaded, as in a
   release that depends on it), `:args` (more VM flags, as charlists),
   `erlang: true` (the Elixir application isn't started, so the node looks
@@ -115,8 +119,12 @@ defmodule OtpDebugMcp.TestTarget do
         [fixtures_dir()] ++
         if(opts[:recon], do: [lib_ebin(:recon)], else: []) ++
         if(opts[:telemetry], do: [lib_ebin(:telemetry)], else: []) ++
-        if(opts[:bandit] || opts[:phoenix], do: Enum.map(@bandit_apps, &lib_ebin/1), else: []) ++
-        if(opts[:phoenix], do: Enum.map(@phoenix_apps, &lib_ebin/1), else: []) ++
+        if(opts[:bandit] || opts[:phoenix] || opts[:hologram],
+          do: Enum.map(@bandit_apps, &lib_ebin/1),
+          else: []
+        ) ++
+        if(opts[:phoenix] || opts[:hologram], do: Enum.map(@phoenix_apps, &lib_ebin/1), else: []) ++
+        if(opts[:hologram], do: Enum.map(@hologram_apps, &lib_ebin/1), else: []) ++
         if(opts[:cowboy], do: Enum.map(@cowboy_apps, &lib_ebin/1), else: []) ++
         if(opts[:yaws], do: [lib_ebin(:yaws)], else: []) ++
         if(opts[:shackle], do: Enum.map(@shackle_apps, &lib_ebin/1), else: []) ++
@@ -164,6 +172,13 @@ defmodule OtpDebugMcp.TestTarget do
           call(target, :application, :ensure_all_started, [
             [:phoenix, :phoenix_live_view, :bandit]
           ])
+
+    # Hologram's application itself isn't started: it needs a compiled
+    # Hologram app. Its realtime processes are (OtpDebugMcp.Fixtures.HoloShop).
+    if opts[:hologram] do
+      {:ok, _} = call(target, :application, :ensure_all_started, [:phoenix_pubsub])
+      :ok = call(target, :application, :load, [:hologram])
+    end
 
     if opts[:postgrex],
       do: {:ok, _} = call(target, :application, :ensure_all_started, [:postgrex])

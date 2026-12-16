@@ -19,8 +19,8 @@ defmodule OtpDebugMcp.Capabilities do
     {"Sockets and ports", "socket_tuning, port_info, trace_port"},
     {"The code as it runs", "module_code (macros expanded), benchmark"},
     {"Your stack",
-     "phoenix, bandit, cowboy, ranch, yaws, postgrex, mnesia, rabbitmq, emqx, ejabberd, " <>
-       "riak_core, shackle, telemetry"},
+     "phoenix, hologram, bandit, cowboy, ranch, yaws, postgrex, mnesia, rabbitmq, emqx, " <>
+       "ejabberd, riak_core, shackle, telemetry"},
     {"Trying a fix", "load_module (asks you first; lasts until the node restarts)"}
   ]
 

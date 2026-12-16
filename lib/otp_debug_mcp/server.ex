@@ -34,6 +34,7 @@ defmodule OtpDebugMcp.Server do
   component(Tools.Ejabberd)
   component(Tools.Ranch)
   component(Tools.Phoenix)
+  component(Tools.Hologram)
   component(Tools.CallLatency)
   component(Tools.Rabbitmq)
   component(Tools.SocketTuning)
@@ -81,7 +82,7 @@ defmodule OtpDebugMcp.Server do
      - what happened before you connected: history, if a recorder runs there (record starts one, which records from then on); otherwise recent_errors reads the node's log files
      - a problem that comes and goes: record, then wait_for_problem, called again until it reports one
      - slow requests where telemetry exists (Phoenix, Ecto, Oban): telemetry before any tracing
-     - a library or server the node runs has its own tool: phoenix, bandit, cowboy, ranch, yaws, postgrex, mnesia, shackle, riak_core, rabbitmq, emqx, ejabberd
+     - a library or server the node runs has its own tool: phoenix, hologram, bandit, cowboy, ranch, yaws, postgrex, mnesia, shackle, riak_core, rabbitmq, emqx, ejabberd
   4. A conclusion says only what was measured. Read the code (module_code) before proposing a fix, and say what you didn't verify.
 
   Safety, since the node may be production:

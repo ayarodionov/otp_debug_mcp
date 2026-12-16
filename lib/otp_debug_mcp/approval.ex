@@ -304,6 +304,11 @@ defmodule OtpDebugMcp.Approval do
       {:read,
        "Reads the Phoenix endpoints, routes, LiveView and channel processes twice, a window apart, listening to Phoenix's telemetry between; the three biggest LiveViews' assigns are read with sys:get_state."}
 
+  def step("hologram", _),
+    do:
+      {:read,
+       "Reads Hologram's tab streams, subscription registry, PubSub, sync sessions and processes, twice, a window apart; the registry's state is read with sys:get_state."}
+
   def step("ranch", _),
     do:
       {:read,

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- `hologram`, for Hologram apps: the tabs' server-sent event streams,
+  one process each, and those behind, with the broadcasts waiting, how
+  fast that grows, and the heap against the cap at which Hologram kills
+  a stream, with about how long it has before it gets there; streams
+  closed in the window, and whether they were behind; the channels most
+  streams bind; the subscription registry and the commands parked in it
+  waiting for a stream to attach; Hologram.PubSub's topics; sync
+  sessions; and Hologram's named processes backed up. The VM checks a
+  process's `max_heap_size` only when it garbage-collects, which it does
+  only when it runs: a stream blocked writing to a client that reads
+  nothing goes past Hologram's cap and isn't killed, and the finding
+  says so. Tested against Hologram 0.13's own processes on a target
+  node.
+- `recent_errors` names a process killed at its `max_heap_size` as that,
+  with its cap and heap, instead of the report's first line, which named
+  only the process.
+
 ## 0.16.3
 
 Builds and passes its tests on Elixir 1.20.

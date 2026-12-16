@@ -111,6 +111,26 @@ defmodule OtpDebugMcp.ErrorsTest do
       assert result["by_level"]["warning"] >= 3
     end
 
+    test "processes killed at their max_heap_size: one group, saying so" do
+      later(
+        100,
+        ~S"""
+        [spawn(fun() ->
+                 process_flag(max_heap_size, #{size => 10000, kill => true, error_logger => true}),
+                 length(lists:seq(1, 100000))
+               end) || _ <- [1, 2]]
+        """
+      )
+
+      assert {:ok, result} = recent_errors(%{duration_ms: 800})
+
+      assert [group] =
+               for(g <- result["groups"], (g["message"] || "") =~ "maximum heap size", do: g)
+
+      assert group["events"] == 2
+      assert group["message"] =~ "killed at its maximum heap size (max_heap_size: max 10000 words"
+    end
+
     test "warnings are left out at level error" do
       later(100, ~S|logger:warning("just a warning"), logger:error("a real error")|)
 

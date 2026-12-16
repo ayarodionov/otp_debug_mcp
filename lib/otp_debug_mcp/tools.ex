@@ -1287,6 +1287,40 @@ defmodule OtpDebugMcp.Tools do
     end
   end
 
+  defmodule Hologram do
+    @moduledoc """
+    A Hologram application's server side, sampled at the start and end of
+    a window: its version, env and processes; the tabs' server-sent event
+    streams (one process each), how many, and those behind: broadcasts
+    waiting in the mailbox, its growth, and the heap against the cap at
+    which Hologram's stream is killed and the tab reconnects; the
+    channels most streams bind; the subscription registry's mailbox and
+    the commands parked waiting for a stream to attach; Hologram.PubSub's
+    topics; sync sessions; and Hologram's named processes that are backed
+    up. Findings come first, worst first. Read-only (the subscription
+    registry's state is read with sys:get_state, for the parked commands).
+    """
+    use Anubis.Server.Component, type: :tool
+    use OtpDebugMcp.Approval
+
+    alias OtpDebugMcp.Tools
+
+    schema do
+      field(:duration_ms, :integer,
+        description: "How long between the two samples (default 5000, max 30000)"
+      )
+    end
+
+    def perform(params, frame) do
+      duration = (params[:duration_ms] || 5_000) |> min(30_000) |> max(500)
+
+      case OtpDebugMcp.Hologram.report(duration) do
+        {:ok, report} -> Tools.json_response(frame, report)
+        {:error, reason} -> Tools.error_response(frame, reason)
+      end
+    end
+  end
+
   defmodule Ranch do
     @moduledoc """
     Ranch listeners, whatever protocol they run (HTTP for Cowboy, AMQP
