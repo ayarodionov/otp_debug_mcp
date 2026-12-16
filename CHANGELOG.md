@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
+
+A tool for Hologram apps.
 
 - `hologram`, for Hologram apps: the tabs' server-sent event streams,
   one process each, and those behind, with the broadcasts waiting, how
