@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.17.1
+
+A Hologram demo, and `hologram` corrected on streams blocked writing
+to their client.
 
 - A Hologram demo (`examples/elixir/run.sh holo`): a sale page in a
   real Hologram app on Bandit, whose stock list is broadcast ten times a
