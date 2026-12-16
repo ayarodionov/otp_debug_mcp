@@ -45,6 +45,13 @@ defmodule OtpDebugMcp.EmqxTest do
     socket = Mqtt.connect(port(), id("plain"))
     on_exit(fn -> :gen_tcp.close(socket) end)
 
+    # EMQX counts connections in its stats on a timer of its own, not as
+    # a client connects: the count can be 0 for a moment after CONNACK.
+    wait_until(fn ->
+      {:ok, r} = emqx(%{duration_ms: 500})
+      (r["clients"]["connections"] || 0) >= 1
+    end)
+
     assert {:ok, r} = emqx(%{duration_ms: 500})
     assert r["version"] =~ ~r/^5\./
     assert %{"running" => true} = Enum.find(r["listeners"], &(&1["listener"] == "tcp:default"))
