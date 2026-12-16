@@ -1924,9 +1924,12 @@ defmodule OtpDebugMcp.Fixtures.HoloShop do
   process does when a tab connects: it takes the heap cap Hologram puts on
   it, attaches to the subscription registry and subscribes to the
   channels it binds. One that reads stands for a tab that keeps up;
-  `:blocked`, for a stream stuck writing to a client that reads nothing
-  (it waits for one reply, and every message wakes it to look); `{:slow,
-  ms}`, for one whose every write takes `ms`.
+  `:blocked`, for a stream stuck writing to a client that reads nothing:
+  it writes to a socket whose peer never reads, and waits in
+  prim_inet:send for the write to go through, as a stream does, with no
+  send_timeout; `{:blocked, ms}`, the same with a send_timeout of `ms`,
+  as Bandit sets one; `{:slow, ms}`, for one whose every write takes
+  `ms`.
   """
 
   alias Hologram.Realtime
@@ -1960,7 +1963,7 @@ defmodule OtpDebugMcp.Fixtures.HoloShop do
     end
   end
 
-  @doc "Opens `n` tabs' streams bound to `channel`; `reading:` `:blocked` or `{:slow, ms}` for ones that don't keep up."
+  @doc "Opens `n` tabs' streams bound to `channel`; `reading:` `:blocked`, `{:blocked, send_timeout_ms}` or `{:slow, ms}` for ones that don't keep up."
   def open(n, channel, opts \\ []) do
     reading = Keyword.get(opts, :reading, true)
     user = Keyword.get(opts, :user)
@@ -1985,7 +1988,8 @@ defmodule OtpDebugMcp.Fixtures.HoloShop do
 
           case reading do
             true -> read()
-            :blocked -> receive(do: (:never -> :ok))
+            :blocked -> blocked(:infinity)
+            {:blocked, ms} -> blocked(ms)
             {:slow, ms} -> slow(ms)
           end
         end)
@@ -2005,6 +2009,37 @@ defmodule OtpDebugMcp.Fixtures.HoloShop do
   defp read do
     receive do
       _ -> read()
+    end
+  end
+
+  # A write to a client that reads nothing: the peer, held by another
+  # process, never reads, and once the buffers are full the write waits.
+  defp blocked(send_timeout) do
+    me = self()
+
+    spawn(fn ->
+      {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false])
+      {:ok, port} = :inet.port(listen)
+      send(me, {:port, port})
+      {:ok, _peer} = :gen_tcp.accept(listen)
+      Process.sleep(:infinity)
+    end)
+
+    port =
+      receive do
+        {:port, port} -> port
+      end
+
+    timeout = if send_timeout == :infinity, do: [], else: [send_timeout: send_timeout]
+    {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false] ++ timeout)
+    write(socket, :binary.copy(<<0>>, 1_000_000))
+  end
+
+  # The driver takes a write whole and makes the next one wait.
+  defp write(socket, chunk) do
+    case :gen_tcp.send(socket, chunk) do
+      :ok -> write(socket, chunk)
+      {:error, _} -> Process.sleep(:infinity)
     end
   end
 

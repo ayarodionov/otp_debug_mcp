@@ -1,6 +1,6 @@
 # Walkthroughs
 
-Thirty-five debugging sessions against the demo nodes in `examples/`, start to
+Thirty-seven debugging sessions against the demo nodes in `examples/`, start to
 finish, for following along on your own machine. Each one gives the
 command that starts the demo, the prompt, every tool call the agent made
 with the part of its result that mattered, and the conclusion. The
@@ -54,7 +54,8 @@ Contents:
 34. [RabbitMQ: a memory alarm, a consumer with no prefetch, a queue nobody reads](#34-rabbitmq-a-memory-alarm-a-consumer-with-no-prefetch-a-queue-nobody-reads)
 35. [Sockets: Nagle's delay, an active socket flooding its owner, a blocked export](#35-sockets-nagles-delay-an-active-socket-flooding-its-owner-a-blocked-export)
 36. [Nerves: a sensor that doesn't answer, an uploader that can't keep up](#36-nerves-a-sensor-that-doesnt-answer-an-uploader-that-cant-keep-up)
-37. [Cleaning up](#cleaning-up)
+37. [Hologram: a sale page that phones can't keep up with](#37-hologram-a-sale-page-that-phones-cant-keep-up-with)
+38. [Cleaning up](#cleaning-up)
 
 ---
 
@@ -3120,6 +3121,126 @@ one `nerves_ssh` failure at boot as unrelated.
   and bound the backlog, keeping the newest reading per sensor.
 
 The agent changed nothing on the node.
+
+---
+
+## 37. Hologram: a sale page that phones can't keep up with
+
+```sh
+examples/elixir/run.sh holo
+```
+
+`holo_ex` runs a Hologram app on Bandit, on port 4060: a winter sale
+page whose stock counts update live. `HoloShop.Stock` broadcasts the
+counts to the page's channel, `{:sale, "winter"}`, ten times a second.
+The same node simulates the shoppers' browser tabs, each loading the
+page and opening its event stream as Hologram's client does: 40 on fast
+connections, and 8 on phones on a slow network, each reading 8 to 24 KB
+a second. The session ran 90 seconds after the start.
+
+> Shoppers on phones say the winter sale page, a Hologram app on
+> `holo_ex@yourhost` (http://localhost:4060/), shows stock counts that
+> freeze for a minute or more and then jump; on desktop it's fine. Find
+> out why.
+
+Only the otp-debug tools were allowed. The session took 77 seconds.
+
+**`connect`**, then **`diagnose`**: every check `ok`. Memory was 95 MB,
+schedulers 3% busy. **`hologram`**, for 15 seconds:
+
+```json
+{"status": "critical",
+ "streams": {"open": 48, "behind": 5, "heap_cap_words": 1000000, "heap_cap_mb": 8.0,
+             "most_behind": [{"process": "<0.1783.0>", "in": "prim_inet:send/4", "status": "waiting",
+                              "mailbox": 88, "mailbox_growth_per_s": 6,
+                              "heap_words": 265565, "heap_of_cap": "27%", "seconds_to_cap": 48,
+                              "send_timeout_ms": 30000, "channels": ["{:sale, \"winter\"}"]}]},
+ "findings": [
+   "critical: 5 of 48 tabs' streams are behind: the worst, <0.1783.0>, has 88 broadcasts waiting, 6 more a second, in prim_inet:send/4, and a heap of 265565 words, 27% of the 1000000-word (8.0 MB) cap Hologram puts on a stream, which at the rate it grew it reaches in about 48 s. At the cap the VM kills a stream when it next garbage-collects, and its tab reconnects, losing what was waiting. It is blocked writing to its client, and its socket's send_timeout is 30 s: a write blocked that long fails and the connection closes, losing what was waiting. ... the channels most streams bind: {:sale, \"winter\"}. Next: process_info on <0.1783.0>; then broadcast less on those channels, or smaller params, or find why that client reads slowly"]}
+```
+
+**`process_info`** on `<0.1783.0>`: a Bandit connection, writing a
+broadcast to its client:
+
+```
+{:prim_inet, :send, 4}
+{ThousandIsland.Socket, :send, 2}
+...
+{Plug.Conn, :chunk, 2}
+{Hologram.Realtime.SSE, :dispatch_broadcast_to_cids, 4}
+```
+
+with 123 messages waiting by then, and `max_heap_size` at 1,000,000
+words, `kill: true`.
+
+**`recent_errors`**, listening for 20 seconds: six streams killed.
+
+```json
+{"events": 6,
+ "groups": [{"message": "killed at its maximum heap size (max_heap_size: max 1000000 words, heap 1365419 words): Process: <0.1930.0> on node 'holo_ex@yourhost'",
+             "processes": 6, "level": "error"}]}
+```
+
+One of them had 235 broadcasts waiting when it was killed. Its stack was
+in `Hologram.Runtime.Serializer`: a stream that is behind still encodes
+each broadcast itself before writing it.
+
+**`trace_calls`** on `Hologram.Realtime`, 10 events: `HoloShop.Stock`
+calls `broadcast_action({:sale, "winter"}, :stock_changed, items: [...])`
+every 100 ms, with every item in it. **`module_code`** on
+`HoloShop.Stock`:
+
+```elixir
+def init(nil) do
+  items = for n <- 1..60, do: %{sku: "WS-#{1000 + n}", name: "Winter item #{n}", left: 500, price: ...}
+  :timer.send_interval(100, :tick)
+  {:ok, items}
+end
+
+def handle_info(:tick, items) do
+  items = Enum.map(items, fn item -> ... %{item | left: max(item.left - sold, 0)} end)
+  Hologram.Realtime.broadcast_action({:sale, "winter"}, :stock_changed, items: items)
+  {:noreply, items}
+end
+```
+
+**The answer.** Ten times a second, every open sale page is sent the
+whole list of 60 products, names and prices included: about 6 KB a
+broadcast, 60 KB a second to each tab. A desktop connection reads that.
+A phone on a slow network doesn't, so the broadcasts wait in its
+stream's process on the server. The page shows old counts meanwhile:
+that's the freeze. When the stream's heap reaches the 8 MB cap Hologram
+puts on it, the VM kills it, and the tab reconnects with current
+counts: that's the jump. What was waiting is lost. If a write stays
+blocked for 30 seconds first, Bandit closes the connection, with the
+same result. `diagnose` saw nothing: the streams are a few MB each,
+on a node that's otherwise idle.
+
+**Fixes.**
+
+- **Send less often:** once a second is enough for a stock count. Keep
+  counting sales on every tick, and broadcast on a slower timer.
+- **Send only what changed:** the SKU and count of the items that sold,
+  and nothing when none did. The page has the names and prices from its
+  first render.
+- A larger cap only puts the kill off. With both changes, each tab gets
+  2 or 3 KB a second (in a second most counts change), which the slowest
+  phones here read.
+
+The agent changed nothing on the node.
+
+**Two things the demo showed about Hologram on Bandit.** A stream
+blocked writing to a client that reads nothing isn't garbage-collected,
+so it isn't checked against the cap. On Bandit it doesn't stay blocked,
+though. Bandit's sockets have a `send_timeout` of 30 s (Thousand
+Island's default). In a run of the demo with one more tab, one that
+read nothing, its stream was closed 30 seconds after its write blocked,
+with its heap at 45% of the cap. A stream that writes
+slowly runs, collects garbage, and is killed at the cap, as the slow
+phones' streams were. And a node with tabs open takes a long time to
+stop: Hologram's streams don't end on a shutdown, so Bandit waits its
+`shutdown_timeout` of 15 s for each in turn. That's why
+`run.sh stop` halts `holo_ex` instead of stopping it.
 
 ---
 

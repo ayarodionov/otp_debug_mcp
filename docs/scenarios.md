@@ -100,10 +100,16 @@ with the broadcasts waiting in their mailbox, how fast that grows, and
 their heap against the cap Hologram sets on a stream (1,000,000 words,
 8 MB). At the cap the VM kills the stream when it next garbage-collects,
 and the tab reconnects, losing what was waiting; `recent_errors` shows
-the kills. But a process garbage-collects only when it runs, so a
-stream blocked writing to a client that reads nothing goes past the cap,
-and keeps growing until it runs again. In a test, one blocked in a
-receive reached three times the cap and was still alive.
+the kills. A process garbage-collects only when it runs, so a stream
+blocked writing to a client that reads nothing isn't checked against
+the cap until its write ends. On Bandit that's at most 30 seconds,
+the socket's `send_timeout`, which the tool reports for a stream that's
+behind; with no `send_timeout`, the stream goes past the cap and keeps
+growing. Against the Hologram demo (`examples/elixir/run.sh holo`),
+`diagnose` found nothing, and `hologram` found the streams of the
+phones on a slow network behind a sale page that sends its whole stock
+list ten times a second; `recent_errors` showed them killed at the cap
+(walkthrough 37).
 
 **Watch out.** `binary_leak` forces a garbage collection in every process.
 That's cheap, but say so if the node is under pressure.
@@ -116,6 +122,7 @@ examples/erlang/run.sh sessions    # atoms and ETS rows piling up
 examples/books/run.sh slice        # small slices pinning large binaries
 examples/elixir/run.sh yaws        # a Yaws API starting a session on every request
 examples/elixir/run.sh live        # a LiveView dashboard whose assigns keep growing
+examples/elixir/run.sh holo        # a Hologram page whose streams fall behind on slow phones
 ```
 
 > `shop_ex@yourhost` is getting slower and using more memory; find out why.

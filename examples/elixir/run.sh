@@ -10,6 +10,7 @@
 #     examples/elixir/run.sh billing     # billing_ex: every charge recorded twice, by a macro
 #     examples/elixir/run.sh phoenix     # phoenix_ex: a Phoenix API whose search always 404s
 #     examples/elixir/run.sh live        # live_ex: a LiveView dashboard that gets sluggish, and memory that grows
+#     examples/elixir/run.sh holo        # holo_ex: a Hologram sale page whose stock counts freeze on phones
 #     examples/elixir/run.sh bandit      # bandit_ex: a Bandit API refusing connections, silently
 #     examples/elixir/run.sh cowboy      # cowboy_ex: a Cowboy API where even trivial requests hang
 #     examples/elixir/run.sh yaws        # yaws_ex: a Yaws API whose memory keeps growing
@@ -123,6 +124,15 @@ case "${1:-}" in
     (cd "$here/live_shop" && mix deps.get --quiet && mix compile --quiet &&
       start live_ex -S mix run --no-halt -e "LiveShop.Application.traffic()")
     ;;
+  holo)
+    # A Mix project: fetches Hologram, Phoenix and Bandit from Hex the
+    # first time (Hologram needs OTP 28.1 or later). Its sale page is at
+    # http://localhost:4060/; the shoppers' browser tabs, simulated, run
+    # in the same node. HOLOGRAM_START=1 is what `mix holo` sets: without
+    # it Hologram doesn't start in dev.
+    (cd "$here/holo_shop" && export HOLOGRAM_START=1 && mix deps.get --quiet && mix compile --quiet &&
+      start holo_ex -S mix run --no-halt -e "HoloShop.Application.traffic()")
+    ;;
   ranch)
     # A Mix project with Erlang sources: fetches Ranch from Hex the first
     # time. Its point-of-sale server listens on port 5555; the stores'
@@ -180,8 +190,11 @@ case "${1:-}" in
     echo "started demo_shop@$host, cookie: $(cat "$release/releases/COOKIE")"
     ;;
   stop)
-    nodes="shop_ex catalog_ex spike_ex payments_ex billing_ex phoenix_ex live_ex bandit_ex cowboy_ex yaws_ex shackle_ex ranch_ex telemetry_ex postgrex_ex riak_a riak_b riak_c ex_a ex_b ex_c"
+    nodes="shop_ex catalog_ex spike_ex payments_ex billing_ex phoenix_ex live_ex holo_ex bandit_ex cowboy_ex yaws_ex shackle_ex ranch_ex telemetry_ex postgrex_ex riak_a riak_b riak_c ex_a ex_b ex_c"
+    # holo_ex is halted: Hologram's event streams don't end on a shutdown,
+    # so Bandit waits its shutdown_timeout (15 s) for each in turn.
     elixir --sname "stopper_$$" -e "
+      :rpc.call(:\"holo_ex@$host\", :erlang, :halt, [], 2000)
       for n <- ~w($nodes),
           do: :rpc.call(:\"#{n}@$host\", :init, :stop, [], 2000)"
     wait_gone $nodes
@@ -189,7 +202,7 @@ case "${1:-}" in
     if [ -d "$pgdata" ]; then pg pg_ctl -D "$pgdata" -m fast stop >/dev/null 2>&1 || true; fi
     ;;
   *)
-    echo "usage: $0 shop|catalog|spike|payments|cluster|release|billing|phoenix|live|bandit|cowboy|yaws|shackle|ranch|telemetry|postgrex|riak|wishlist|stop" >&2
+    echo "usage: $0 shop|catalog|spike|payments|cluster|release|billing|phoenix|live|holo|bandit|cowboy|yaws|shackle|ranch|telemetry|postgrex|riak|wishlist|stop" >&2
     exit 1
     ;;
 esac

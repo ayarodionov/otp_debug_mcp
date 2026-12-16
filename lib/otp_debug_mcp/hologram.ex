@@ -58,6 +58,21 @@ defmodule OtpDebugMcp.Hologram do
       Config = [{K, application:get_env(hologram, K, undefined)}
                 || K <- [client_stacktraces, client_error_overlay]],
       Info = fun(P, Keys) -> erlang:process_info(P, Keys) end,
+      %% The send_timeout of the socket a stream writes to, over HTTP/1.1
+      %% the one its process owns (a port linked to it, with a peer): a
+      %% write blocked that long fails, and the connection closes.
+      SendTimeout = fun(P) ->
+        case erlang:process_info(P, links) of
+          {links, Ls} ->
+            case [T || L <- Ls, is_port(L),
+                       {ok, _} <- [catch inet:peername(L)],
+                       {ok, [{send_timeout, T}]} <- [catch inet:getopts(L, [send_timeout])]] of
+              [T | _] -> T;
+              [] -> undefined
+            end;
+          _ -> undefined
+        end
+      end,
       %% A tab's stream: the process of its SSE request, with what it binds.
       Streams = case ets:info(hologram_subscriptions, size) of
         undefined -> undefined;
@@ -72,7 +87,13 @@ defmodule OtpDebugMcp.Hologram do
                   Channels = lists:usort([C || {C, _Cid} <- maps:keys(B)]),
                   case Info(P, [memory, message_queue_len, total_heap_size, max_heap_size, current_function, status]) of
                     undefined -> Acc;
-                    I -> [{P, not lists:member(maps:get(user_id, E, nil), [nil, undefined]), map_size(B), Channels, I} | Acc]
+                    I0 ->
+                      %% Only for one with broadcasts waiting: a port call each.
+                      I = case proplists:get_value(message_queue_len, I0) > 10 of
+                        true -> I0 ++ [{send_timeout, SendTimeout(P)}];
+                        false -> I0
+                      end,
+                      [{P, not lists:member(maps:get(user_id, E, nil), [nil, undefined]), map_size(B), Channels, I} | Acc]
                   end;
                (_, Acc) -> Acc
             end, [], Rows)}
@@ -221,6 +242,7 @@ defmodule OtpDebugMcp.Hologram do
           cap_words: cap,
           in: i[:current_function],
           status: i[:status],
+          send_timeout: i[:send_timeout],
           mailbox_growth_per_s:
             i0 && round((i[:message_queue_len] - i0[:message_queue_len]) * 1000 / elapsed),
           heap_growth_per_s:
@@ -289,7 +311,29 @@ defmodule OtpDebugMcp.Hologram do
     |> put(:heap_of_cap, s.cap_words > 0 && "#{round(cap_fraction(s) * 100)}%")
     |> put(:heap_growth_words_per_s, (s.heap_growth_per_s || 0) > 0 && s.heap_growth_per_s)
     |> put(:seconds_to_cap, seconds_to_cap(s))
+    |> put(:send_timeout_ms, send_timeout(s.send_timeout))
   end
+
+  defp send_timeout(ms) when is_integer(ms), do: ms
+  defp send_timeout(:infinity), do: "infinity"
+  defp send_timeout(_), do: false
+
+  # What a stream waiting in a socket write comes to: its send_timeout ends
+  # the write, and the connection, unless the cap ends the stream first.
+  defp blocked_note(%{in: "prim_inet:send/4", send_timeout_ms: ms}) when is_integer(ms),
+    do:
+      "It is blocked writing to its client, and its socket's send_timeout is #{format_ms(ms)}: a write blocked that long fails and the connection closes, losing what was waiting. Blocked, it isn't collected, so it can pass the cap meanwhile"
+
+  defp blocked_note(%{in: "prim_inet:send/4", send_timeout_ms: "infinity"}),
+    do:
+      "It is blocked writing to its client, and its socket has no send_timeout: blocked, it isn't collected, so it passes the cap, and grows for as long as the client reads nothing"
+
+  defp blocked_note(_),
+    do:
+      "A stream that isn't running, blocked writing to a client that reads nothing, isn't collected, so it can pass the cap until it runs again or its write times out"
+
+  defp format_ms(ms) when rem(ms, 1000) == 0, do: "#{div(ms, 1000)} s"
+  defp format_ms(ms), do: "#{ms} ms"
 
   # At the rate its heap grew through the window. A heap grows in steps, so
   # this is rough; a stream that read nothing more in the window keeps on.
@@ -477,10 +521,10 @@ defmodule OtpDebugMcp.Hologram do
           ""
 
         past ->
-          ", and a heap of #{worst.heap_words} words, #{worst.heap_of_cap} of the #{cap}-word (#{s[:heap_cap_mb]} MB) cap Hologram puts on a stream: past it. The VM checks that cap only when the process garbage-collects, which it does only when it runs, and this one is #{worst.status}: until it runs again nothing stops it growing, and then it is killed and its tab reconnects, losing what was waiting. A stream blocked writing to a client that reads nothing is in this state"
+          ", and a heap of #{worst.heap_words} words, #{worst.heap_of_cap} of the #{cap}-word (#{s[:heap_cap_mb]} MB) cap Hologram puts on a stream: past it. The VM checks that cap only when the process garbage-collects, which it does only when it runs, and this one is #{worst.status}: until it runs again nothing stops it growing, and then it is killed and its tab reconnects, losing what was waiting. #{blocked_note(worst)}"
 
         true ->
-          ", and a heap of #{worst.heap_words} words, #{worst.heap_of_cap} of the #{cap}-word (#{s[:heap_cap_mb]} MB) cap Hologram puts on a stream#{if soon, do: ", which at the rate it grew it reaches in about #{soon} s", else: ""}. At the cap the VM kills a stream when it next garbage-collects, and its tab reconnects, losing what was waiting; a stream that isn't running (blocked writing to its client) isn't collected, and goes past the cap"
+          ", and a heap of #{worst.heap_words} words, #{worst.heap_of_cap} of the #{cap}-word (#{s[:heap_cap_mb]} MB) cap Hologram puts on a stream#{if soon, do: ", which at the rate it grew it reaches in about #{soon} s", else: ""}. At the cap the VM kills a stream when it next garbage-collects, and its tab reconnects, losing what was waiting. #{blocked_note(worst)}"
       end
 
     busiest =
@@ -505,7 +549,7 @@ defmodule OtpDebugMcp.Hologram do
 
     [
       {if(behind, do: :warning, else: :info),
-       "#{plural(n, "tab's stream", "tabs' streams")} closed in the window#{if behind, do: ", #{behind} of them behind when first sampled: killed at the heap cap, most likely, and the tab reconnects; recent_errors shows the kills (maximum heap size reached)", else: ": tabs closed or reloaded, or streams killed at the heap cap (recent_errors would show the kills)"}"}
+       "#{plural(n, "tab's stream", "tabs' streams")} closed in the window#{if behind, do: ", #{behind} of them behind when first sampled: killed at the heap cap, or closed by a write to a client that stopped reading, when the write reached its socket's send_timeout; the tab reconnects. recent_errors shows kills at the cap (maximum heap size reached)", else: ": tabs closed or reloaded, or streams killed at the heap cap (recent_errors would show the kills)"}"}
     ]
   end
 
@@ -556,9 +600,11 @@ defmodule OtpDebugMcp.Hologram do
     memory, and those behind (broadcasts waiting in the mailbox, a
     mailbox growing, or a heap at half the cap Hologram sets): their
     mailbox and its growth, heap against the cap, the channels they
-    bind, where they are. At the cap the VM kills the stream (the log
-    says the maximum heap size was reached: recent_errors) and the tab
-    reconnects. channels: the channels most streams bind. subscription_registry:
+    bind, where they are, and for one with broadcasts waiting, its
+    socket's send_timeout (a write blocked that long fails and closes
+    the connection; Bandit's is 30 s). At the cap the VM kills the
+    stream (the log says the maximum heap size was reached:
+    recent_errors) and the tab reconnects. channels: the channels most streams bind. subscription_registry:
     its mailbox, and the commands parked waiting for their tab's stream
     to attach, up to attach_wait_ms. tables: handshakes pending and
     tombstones. pubsub: Hologram.PubSub's subscriptions and topics with

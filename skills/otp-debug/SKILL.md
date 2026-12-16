@@ -101,7 +101,8 @@ raw introspection when a purpose-built tool exists.
      reconnecting, memory growing with open tabs → `hologram`: the tabs'
      server-sent event streams that are behind (broadcasts waiting, the
      heap against the cap at which Hologram kills a stream; one blocked
-     writing to its client goes past the cap), streams closed in the
+     writing to its client can pass the cap until its socket's
+     send_timeout, 30 s on Bandit, closes it), streams closed in the
      window, the busiest channels, commands parked waiting for a stream
      to attach, sync sessions.
    - In a container (Docker, Kubernetes): latency spikes with moderate CPU,

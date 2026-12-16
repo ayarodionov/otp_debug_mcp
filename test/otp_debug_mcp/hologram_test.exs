@@ -87,7 +87,8 @@ defmodule OtpDebugMcp.HologramTest do
   end
 
   # The VM checks max_heap_size when the process garbage-collects, which
-  # it does only when it runs: one blocked goes past the cap.
+  # it does only when it runs: one blocked in a write, with no
+  # send_timeout to end it, goes past the cap.
   test "a blocked stream goes past the cap, and isn't killed" do
     target = target()
     [blocked] = TestTarget.call(target, HoloShop, :open, [1, :feed, [reading: :blocked]])
@@ -100,10 +101,30 @@ defmodule OtpDebugMcp.HologramTest do
     assert %{"most_behind" => [worst]} = r["streams"]
     assert String.to_integer(String.trim_trailing(worst["heap_of_cap"], "%")) > 100
     refute worst["seconds_to_cap"]
+    assert worst["in"] == "prim_inet:send/4"
+    assert worst["send_timeout_ms"] == "infinity"
     assert [f | _] = r["findings"]
     assert f =~ "critical: 1 of 1 tabs' streams are behind"
     assert f =~ "past it"
     assert f =~ "this one is waiting"
+    assert f =~ "its socket has no send_timeout"
+  end
+
+  # Bandit sets a send_timeout (Thousand Island's, 30 s): a write blocked
+  # that long fails and closes the connection.
+  test "a stream blocked writing to a socket with a send_timeout says what ends it" do
+    target = target()
+    TestTarget.call(target, HoloShop, :open, [1, :feed, [reading: {:blocked, 30_000}]])
+    {:ok, _} = TestTarget.connect(target)
+    :ok = TestTarget.call(target, HoloShop, :feed, [:feed, 300, 1_000, 100])
+    Process.sleep(500)
+
+    assert {:ok, r} = hologram(%{duration_ms: 1_000})
+    assert %{"most_behind" => [worst]} = r["streams"]
+    assert worst["in"] == "prim_inet:send/4"
+    assert worst["send_timeout_ms"] == 30_000
+    assert [f | _] = r["findings"]
+    assert f =~ "its socket's send_timeout is 30 s: a write blocked that long fails"
   end
 
   test "a stream that writes, slowly, is killed at the cap, and shows as closed" do

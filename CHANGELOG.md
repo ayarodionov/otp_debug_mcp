@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- A Hologram demo (`examples/elixir/run.sh holo`): a sale page in a
+  real Hologram app on Bandit, whose stock list is broadcast ten times a
+  second, with simulated tabs that load the page and open its event
+  stream as Hologram's client does, 8 of them on slow phones. Walkthrough
+  37, and a blind case, `holo`.
+- `hologram` reports the `send_timeout` of the socket a stream that's
+  behind writes to, and says what ends a write blocked there. 0.17.0
+  said that a stream blocked writing to a client that reads nothing goes
+  past the cap; with no `send_timeout` it does, but on Bandit, whose
+  sockets have one of 30 s, the demo's blocked stream was closed when it
+  ran out, with its heap at 45% of the cap. The tests' blocked stream is
+  now a real socket write to a peer that never reads.
+
 ## 0.17.0
 
 A tool for Hologram apps.
