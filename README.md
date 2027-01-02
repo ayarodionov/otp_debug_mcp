@@ -8,8 +8,8 @@
 > and CI on every push; CI builds and tests with Elixir 1.19 and 1.20.
 > Still young: the TODO list below has the known gaps.
 
-An MCP server that lets AI agents (Claude Code, Claude Desktop, Cursor,
-GitHub Copilot, …; see [docs/clients.md](docs/clients.md))
+An MCP server that lets AI agents (Claude Code, Claude Desktop, Codex,
+Cursor, GitHub Copilot, …; see [docs/clients.md](docs/clients.md))
 connect to a **running** Erlang/Elixir/OTP node and debug it: not just raw
 introspection primitives, but an encoded diagnostic playbook in the spirit of
 [recon](https://ferd.github.io/recon/) and *Erlang in Anger*.
@@ -292,7 +292,7 @@ that call, with those arguments. The setting is the server's: unlike a
 client's own permission prompt, an "always allow" in the client doesn't
 skip it, and the dialog says what the step does to the node. It needs a
 client that can ask you mid-call (MCP 2026-07-28 form elicitation, as
-Claude Code does): other clients, and `claude -p`, where nobody can
+Claude Code and Codex do): other clients, and `claude -p`, where nobody can
 answer, get a refusal and nothing runs. The refusal names the MCP version
 the client speaks and the settings that work with it.
 
@@ -480,7 +480,7 @@ for a build from source. For a downloaded release:
 }
 ```
 
-For Cursor, GitHub Copilot or Claude Desktop, see
+For Codex, Cursor, GitHub Copilot or Claude Desktop, see
 [docs/clients.md](docs/clients.md).
 
 Notes:
@@ -575,10 +575,10 @@ It refuses with "Killing not allowed - living nodes in database" while
 any node is registered (`epmd -names` lists them); stop those first, or
 leave `epmd` running.
 
-For Cursor, GitHub Copilot or Claude Desktop, also take `otp-debug` out
+For Codex, Cursor, GitHub Copilot or Claude Desktop, also take `otp-debug` out
 of their MCP config, and delete the playbook files
 [docs/clients.md](docs/clients.md) had you create
-(`.cursor/rules/otp-debug.mdc`, `.github/instructions/otp-debug.instructions.md`).
+(`~/.agents/skills/otp-debug`, `.cursor/rules/otp-debug.mdc`, `.github/instructions/otp-debug.instructions.md`).
 
 Claude Code can do the removal too, asking before each command:
 

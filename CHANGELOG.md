@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `docs/clients.md` says how to use it from OpenAI's
+  Codex: the server, the playbook as a Codex skill, and nodes in Docker
+  containers.
+
 ## 0.19.0
 
 Is this the code the node runs, when will it hit its limit, and no more
