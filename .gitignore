@@ -36,3 +36,6 @@ otp_debug_mcp-*.tar
 /examples/nerves/greenhouse/_build/
 /examples/nerves/greenhouse/deps/
 /examples/nerves/.state/
+
+# macOS Finder metadata.
+.DS_Store
