@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
+
+Is this the code the node runs, when will it hit its limit, and no more
+looking up a container's node name and cookie.
 
 - `source_check`, a new tool: whether the source checkout on your machine
   is the version the node runs, so that a cause isn't looked for, or a
