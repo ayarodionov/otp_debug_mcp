@@ -96,7 +96,12 @@ raw introspection when a purpose-built tool exists.
    - A Phoenix app: LiveView pages sluggish, memory growing with open
      pages, a route that never runs → `phoenix`: LiveViews by view
      (memory, growth, the assigns holding it), slow LiveView callbacks
-     and channel messages, shadowed routes, PubSub fan-out.
+     and channel messages, shadowed routes, PubSub fan-out. For one page
+     that misbehaves, in development: with `debug_attributes` on, its
+     process's pid is in the browser, in `data-phx-pid` on the
+     `[data-phx-main]` element (the live DOM, not the page's source).
+     Read it with a browser tool or ask the user for it, then
+     `process_info` and `trace_calls` with `process` on that pid.
    - A Hologram app: updates reaching some tabs late or not at all, tabs
      reconnecting, memory growing with open tabs → `hologram`: the tabs'
      server-sent event streams that are behind (broadcasts waiting, the

@@ -291,6 +291,9 @@ defmodule OtpDebugMcp.CallLatency do
     end
   end
 
+  # As Elixir's inspect, and LiveView's data-phx-pid, print it.
+  defp target("#PID" <> pid), do: target(pid)
+
   defp target("<" <> _ = pid) do
     case Checks.remote_eval("list_to_pid(P).", P: String.to_charlist(pid)) do
       {:ok, p} -> {:ok, p}

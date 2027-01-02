@@ -91,6 +91,9 @@ as the page is open, so a list that gains an item with every PubSub
 message grows in every open tab. Against the LiveView demo
 (`examples/elixir/run.sh live`), it found an orders dashboard whose
 `orders` assign kept every order since the page opened (walkthrough 31).
+When one page misbehaves, LiveView's `debug_attributes`, on in a new
+app's development config, puts that page's pid in the browser, which
+leads to its process among all the open ones (walkthrough 38).
 
 On a Hologram node, a page's state lives in the browser, and what holds
 memory on the server is one process per open tab: the request of its

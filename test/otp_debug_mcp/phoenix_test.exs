@@ -103,6 +103,62 @@ defmodule OtpDebugMcp.PhoenixTest do
     assert r["sockets"]["OtpDebugMcp.Fixtures.PhxShop.UserSocket"] == 2
   end
 
+  test "LiveView's debug annotations: off, then on, on a local endpoint" do
+    {target, _} = target()
+    {:ok, _} = TestTarget.connect(target)
+
+    assert {:ok, r} = phoenix(%{duration_ms: 500})
+
+    assert r["live_view_debug"] == %{
+             "debug_attributes" => false,
+             "debug_heex_annotations" => false
+           }
+
+    refute Enum.any?(r["findings"], &(&1 =~ "debug_attributes"))
+
+    :ok =
+      TestTarget.call(target, Application, :put_env, [:phoenix_live_view, :debug_attributes, true])
+
+    assert {:ok, r} = phoenix(%{duration_ms: 500})
+    assert r["live_view_debug"]["debug_attributes"] == true
+    assert Enum.any?(r["findings"], &(&1 =~ "info: LiveView's debug_attributes is on"))
+  end
+
+  describe "debug_findings" do
+    @on %{debug_attributes: true, debug_heex_annotations: true}
+    @local [url: [host: "localhost"], http: [ip: {127, 0, 0, 1}, port: 4000]]
+
+    defp debug(debug, conf),
+      do: OtpDebugMcp.Phoenix.debug_findings(debug, [{ShopWeb.Endpoint, conf, []}])
+
+    test "warns on an endpoint that looks like production" do
+      for conf <- [
+            Keyword.put(@local, :url, host: "shop.example.com"),
+            Keyword.put(@local, :http, ip: {0, 0, 0, 0}, port: 4000),
+            Keyword.put(@local, :https, port: 443)
+          ] do
+        assert [{:warning, text}] = debug(@on, conf)
+        assert text =~ "debug_attributes and debug_heex_annotations are on"
+        assert text =~ "process pids, source files"
+      end
+
+      assert [{:warning, text}] =
+               debug(%{@on | debug_attributes: false}, url: [host: "shop.example.com"])
+
+      assert text =~ "debug_heex_annotations is on"
+      refute text =~ "pids"
+    end
+
+    test "doesn't in development, or when they're off" do
+      dev = [url: [host: "shop.test"], http: [ip: {0, 0, 0, 0}, port: 4000]]
+      assert [{:info, _}] = debug(@on, @local)
+      assert [{:info, _}] = debug(@on, dev ++ [code_reloader: true])
+      assert [{:info, _}] = debug(@on, dev ++ [debug_errors: true])
+      assert [] = debug(%{debug_attributes: false, debug_heex_annotations: false}, dev)
+      assert [] = debug(nil, dev)
+    end
+  end
+
   test "explains a node without Phoenix" do
     target = TestTarget.start()
     on_exit(fn -> TestTarget.stop(target) end)

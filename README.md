@@ -121,6 +121,40 @@ other clients](docs/clients.md) and [for production](docs/production.md),
   work the same way: their own sessions on OTP 27+, and a refusal on older
   nodes while anyone else traces.
 
+### Compared with Voyager and observer_cli
+
+[Voyager](https://github.com/software-mansion/voyager) and
+[observer_cli](https://github.com/zhongwencool/observer_cli) also attach to
+a running node from outside and can be driven by an agent. This compares
+their documentation, for Voyager 0.3.2 and observer_cli 2.0.0, with this
+tool, as of January 2027; "not documented" means we found no mention of it,
+not that we tested for it.
+
+| | otp_debug_mcp | Voyager | observer_cli |
+|---|---|---|---|
+| What it is | MCP server | Desktop app (macOS, Linux) with an MCP server built in | Command line for people, scripts and agents, and a live terminal UI |
+| How an agent uses it | MCP, over stdio | MCP, over HTTP on loopback, while the app runs | Shell commands with JSON output and a published schema |
+| The target needs | Nothing installed; recon is loaded into memory if missing | Nothing installed; a helper module is loaded into memory | `observer_cli` 2.0.0 and recon in the release, for the commands; the terminal UI can load itself |
+| Target's OTP | 26 to 29 | 27 or later | 26 to 29 (JSON needs 27+ where the command runs) |
+| Diagnosis | `diagnose`: conclusions drawn from many checks together, with the next step | Not documented: shows and ranks what's on the node | `diagnose`: findings on capacity pressure, with exit codes for scripts |
+| Call tracing | Capped; its own trace session on OTP 27+, and on 26 refuses while anyone else traces | Yes, with match specs, a live log and saved sessions | One function in one process, without arguments or results; replaces existing node-wide tracing, and asks you to acknowledge that |
+| Profiling by function | `profile`, `hot_spots` | Not documented | Not documented |
+| Crash dumps | `crash_dump` | Not documented | Not documented |
+| Tools for libraries | Phoenix, Bandit, Cowboy, Postgrex, RabbitMQ and [others](#tools) | Not documented | Mnesia |
+| Changing code | `load_module`, with your approval each time | Not documented | Not documented |
+| License | MIT | Source-available, not open source: free for individuals, non-profits and companies of up to 10 people | MIT |
+
+Which to use:
+
+- **Voyager** to look around a node yourself, in a graphical app, or to
+  reach it through an SSH tunnel the app sets up.
+- **observer_cli** for a live view in a terminal, or for scripts and CI
+  that need stable output and exit codes, where you can add it to the
+  release.
+- **otp_debug_mcp** to give an agent a symptom and get the cause, on a node
+  you can't or don't want to change, or from the crash dump of one that
+  died. It has no user interface of its own.
+
 ## Tools
 
 | Tool | Purpose |
@@ -150,7 +184,7 @@ other clients](docs/clients.md) and [for production](docs/production.md),
 | `mnesia` | Mnesia: its nodes and tables (storage, size, memory, copies, whether any is reachable), commits, aborts and restarts a second, the records transactions wait for a lock on (sampled through the window) with where their holders are in the code, Mnesia's own mailboxes, and its system events in the window (overload, partitions, nodes down) |
 | `telemetry_handlers` | The telemetry handlers attached: their events and functions, and what they cost: how many processes are inside each at a time and about how long it takes per event (handlers run in the emitting process), from sampling stacks; handlers that raised and were detached in the window; functions that don't exist; one function attached twice; handlers piling up |
 | `shackle` | shackle client pools (and marina, anchor, buoy built on them): each pool's backend, size, backlog and retries, each connection up or reconnecting with its requests in flight, the callers waiting for a reply by where they called from, and over a window replies and their times, timeouts and calls refused, from shackle's telemetry |
-| `phoenix` | A Phoenix application: endpoints and their settings, routes made unreachable by an earlier one, LiveView processes by view (memory, growth, and which assigns hold it), channels, PubSub topics by subscribers, and LiveView callbacks, channel messages and requests over a window, slowest first |
+| `phoenix` | A Phoenix application: endpoints and their settings, routes made unreachable by an earlier one, LiveView processes by view (memory, growth, and which assigns hold it), whether LiveView's debug annotations are on (they put a page's pid and template lines in its HTML), channels, PubSub topics by subscribers, and LiveView callbacks, channel messages and requests over a window, slowest first |
 | `hologram` | A Hologram application's server side: its version and processes, the tabs' server-sent event streams (one process each) and those behind, with broadcasts waiting and the heap against the cap at which Hologram kills a stream (a stream blocked writing to its client isn't collected, so it can pass the cap until its socket's send_timeout ends the write: 30 s on Bandit), streams closed in the window, the channels most streams bind, the subscription registry and the commands parked in it waiting for a stream, Hologram.PubSub's topics, sync sessions, and Hologram's named processes backed up |
 | `bandit` | A Phoenix or Bandit web server, through Thousand Island under it: where it listens, its connection limit and how full it is, acceptors waiting for room, connections idle or busy (the busy ones grouped by where they wait), and over a window requests by status, the slowest routes, socket errors and connections refused at the limit, which nothing logs |
 | `riak_core` | A riak_core cluster (Riak KV, riak_core_lite) from one member: members and whether they're reachable, the claimant, ownership and the changes awaiting handoff, fallback vnodes, the busiest vnode mailboxes on every member, handoffs, services, and riak_core's own ringready and transfers; with `crdts: true`, the riak_dt sets and maps its vnodes hold: size, actors, deferred removes |

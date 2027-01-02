@@ -1,11 +1,12 @@
 # Walkthroughs
 
-Thirty-seven debugging sessions against the demo nodes in `examples/`, start to
+Thirty-eight debugging sessions against the demo nodes in `examples/`, start to
 finish, for following along on your own machine. Each one gives the
 command that starts the demo, the prompt, every tool call the agent made
 with the part of its result that mattered, and the conclusion. The
 results are real, recorded from Claude Code with the `otp-debug` skill
-installed (OTP 28; Elixir and Erlang demos), trimmed to the fields that drove each
+installed (OTP 28; Elixir and Erlang demos; 38 is a scripted run of the
+tools instead), trimmed to the fields that drove each
 step. Numbers such as queue lengths, pids and restart counts will
 differ on your run; what they show won't.
 
@@ -55,7 +56,8 @@ Contents:
 35. [Sockets: Nagle's delay, an active socket flooding its owner, a blocked export](#35-sockets-nagles-delay-an-active-socket-flooding-its-owner-a-blocked-export)
 36. [Nerves: a sensor that doesn't answer, an uploader that can't keep up](#36-nerves-a-sensor-that-doesnt-answer-an-uploader-that-cant-keep-up)
 37. [Hologram: a sale page that phones can't keep up with](#37-hologram-a-sale-page-that-phones-cant-keep-up-with)
-38. [Cleaning up](#cleaning-up)
+38. [From a slow button in the browser to its code](#38-from-a-slow-button-in-the-browser-to-its-code)
+39. [Cleaning up](#cleaning-up)
 
 ---
 
@@ -3241,6 +3243,89 @@ phones' streams were. And a node with tabs open takes a long time to
 stop: Hologram's streams don't end on a shutdown, so Bandit waits its
 `shutdown_timeout` of 15 s for each in turn. That's why
 `run.sh stop` halts `holo_ex` instead of stopping it.
+
+---
+
+## 38. From a slow button in the browser to its code
+
+```sh
+examples/elixir/run.sh live
+```
+
+The same dashboard as in [walkthrough 31](#31-a-liveview-whose-assigns-keep-growing),
+started from the other end: not "the node is slow" but "this page, in
+front of me, is slow". Its config has what a new Phoenix app has in
+`config/dev.exs`:
+
+```elixir
+config :phoenix_live_view,
+  debug_attributes: true,
+  debug_heex_annotations: true
+```
+
+Open http://localhost:4050/ (`localhost`: Phoenix refuses the socket of a
+page opened as `127.0.0.1`), press Refresh, and the button takes a
+moment. This walkthrough is a scripted run of the tools, with the page
+open in headless Chrome, not a recorded agent session.
+
+**In the browser**, inspect the button. An agent with a browser tool can
+read the same from the page; otherwise copy it from the developer tools:
+
+```html
+<div id="phx-GPbLAPsk3uZz_gDh" data-phx-main data-phx-pid="#PID<0.660.0>" class="phx-connected" ...>
+  <!-- <LiveShopWeb.OrdersLive.render> lib/live_shop_web/orders_live.ex:23 (live_shop) -->
+  <button data-phx-loc="26" phx-click="refresh">Refresh</button>
+```
+
+- **`data-phx-pid`**: the process behind this page. LiveView's JavaScript
+  sets it when the page connects, so it's in the live DOM, not in "view
+  source" or what `curl` gets.
+- **The comment**: the template's module and file.
+- **`data-phx-loc`**: the line in that file; and the button sends
+  `refresh`.
+
+> This dashboard page on `live_ex@yourhost` is slow when I press Refresh.
+> Its data-phx-pid is `#PID<0.660.0>`. Find out why.
+
+**`connect`**, then **`process_info`** on `#PID<0.660.0>`, as the page has
+it, confirms which process that is, one of 16 open dashboards:
+
+```
+"$process_label": {Phoenix.LiveView, LiveShopWeb.OrdersLive, "lv:phx-GPbLAPsk3uZz_gDh"}
+```
+
+**`trace_calls`** on `LiveShopWeb.OrdersLive.handle_event`, with that
+`process`, so the other tabs' clicks stay out:
+
+```
+00:05:53.044995Z <0.660.0> 'Elixir.LiveShopWeb.OrdersLive':handle_event(<<"refresh">>, ...)
+00:05:53.447454Z <0.660.0> 'Elixir.LiveShopWeb.OrdersLive':handle_event/3 --> {noreply, ...}
+```
+
+402 ms, in the callback. **`module_code`** on it, then on what it calls:
+
+```elixir
+# lib/live_shop_web/orders_live.ex:17
+def handle_event("refresh", _params, socket) do
+  {:noreply, Phoenix.Component.assign(socket, stats: LiveShop.Stats.today())}
+end
+
+# lib/live_shop/stats.ex:4
+def today() do
+  Process.sleep(400)
+  ...
+```
+
+**The answer.** The button waits for `LiveShop.Stats.today/0`, which
+takes 400 ms, a stand-in for a reporting API, inside `handle_event`;
+meanwhile that page handles nothing else. The fix is walkthrough 31's:
+`start_async/3`.
+
+**Not in production.** The annotations show every visitor pids, file
+names and line numbers, and make pages larger. `phoenix` reports them
+under `live_view_debug`, and warns when they're on in a node that looks
+like production. They're compiled into the templates, so changing them
+needs `mix clean` and a recompile, not just a config change.
 
 ---
 

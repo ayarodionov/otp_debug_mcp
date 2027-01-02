@@ -5,8 +5,9 @@ defmodule OtpDebugMcp.Phoenix do
   configured; its routers, and routes that an earlier route makes
   unreachable; its LiveView processes by view, with their memory, how it
   grows and, for the biggest, which assigns hold it; channels by module;
-  PubSub topics by subscribers; and over the window, LiveView callbacks,
-  channel messages and requests by route, with their times.
+  PubSub topics by subscribers; whether LiveView's debug annotations are
+  configured; and over the window, LiveView callbacks, channel messages and
+  requests by route, with their times.
 
   Phoenix labels its processes (`$process_label`): a LiveView is
   `{Phoenix.LiveView, View, Topic}`, a channel `{Phoenix.Channel,
@@ -122,6 +123,16 @@ defmodule OtpDebugMcp.Phoenix do
        end} || P <- Pids].
   """
 
+  # LiveView's debug annotations, as configured now. Templates take them in
+  # when they're compiled, so they may have been compiled otherwise.
+  @debug ~S"""
+  case code:which('Elixir.Phoenix.LiveView') of
+    non_existing -> undefined;
+    _ -> [{K, application:get_env(phoenix_live_view, K, false) =:= true}
+          || K <- [debug_attributes, debug_heex_annotations]]
+  end.
+  """
+
   @events [
     "phoenix.live_view.mount.stop",
     "phoenix.live_view.handle_params.stop",
@@ -149,7 +160,14 @@ defmodule OtpDebugMcp.Phoenix do
           if match?({:error, _}, telemetry), do: Process.sleep(duration_ms)
 
           with {:ok, last} <- snapshot() do
-            {:ok, analyze(first, last, telemetry, {watched, sizes0, assigns(watched)})}
+            {:ok,
+             analyze(
+               first,
+               last,
+               telemetry,
+               {watched, sizes0, assigns(watched)},
+               live_view_debug()
+             )}
           end
       end
     end
@@ -176,9 +194,16 @@ defmodule OtpDebugMcp.Phoenix do
     end
   end
 
+  defp live_view_debug do
+    case Checks.remote_eval(@debug, []) do
+      {:ok, [_ | _] = conf} -> Map.new(conf)
+      _ -> nil
+    end
+  end
+
   # -- Analysis ------------------------------------------------------------------
 
-  defp analyze(first, last, telemetry, sizes) do
+  defp analyze(first, last, telemetry, sizes, debug) do
     {:ok, _, _, lvs0, chans0, _, _, t0} = first
     {:ok, endpoints, routers, lvs, chans, sockets, pubsubs, t1} = last
     elapsed = max(t1 - t0, 1)
@@ -196,9 +221,12 @@ defmodule OtpDebugMcp.Phoenix do
       |> put(:channels, channels(chans0, chans))
       |> put(:sockets, sockets != [] && Map.new(sockets, fn {h, n} -> {module(h), n} end))
       |> put(:pubsub, pubsub(pubsubs))
+      |> put(:live_view_debug, debug)
       |> Map.merge(window)
 
-    notes = findings(report) |> Enum.sort_by(fn {level, _} -> level_rank(level) end)
+    notes =
+      (findings(report) ++ debug_findings(debug, endpoints))
+      |> Enum.sort_by(fn {level, _} -> level_rank(level) end)
 
     report
     |> Map.put(:status, status(notes))
@@ -571,6 +599,67 @@ defmodule OtpDebugMcp.Phoenix do
     routes ++ views ++ slow ++ channels ++ raised ++ endpoints
   end
 
+  @doc false
+  # LiveView's debug annotations: how to use them, or, on a node that looks
+  # like production, that they're on. `endpoints` as the snapshot gives them.
+  def debug_findings(nil, _), do: []
+
+  def debug_findings(debug, endpoints) do
+    on = for k <- [:debug_attributes, :debug_heex_annotations], debug[k], do: k
+
+    cond do
+      on == [] ->
+        []
+
+      Enum.any?(endpoints, &public?/1) ->
+        [
+          {:warning,
+           "LiveView's #{Enum.join(on, " and ")} #{if length(on) == 1, do: "is", else: "are"} on, and this looks like production (an endpoint that isn't only local, without code_reloader or debug_errors): pages show their visitors #{shown(debug)}, and are larger. Turn them off in this environment's config and recompile (mix clean first): templates take them in when they're compiled"}
+        ]
+
+      debug.debug_attributes ->
+        [
+          {:info,
+           "LiveView's debug_attributes is on: in the browser, an open page's LiveView container has its process's pid in data-phx-pid (LiveView's JavaScript sets it once connected: it's in the live DOM, not in the page's source), which process_info and trace_calls take as it is"}
+        ]
+
+      true ->
+        []
+    end
+  end
+
+  defp shown(debug) do
+    [
+      debug.debug_attributes && "template line numbers and process pids",
+      debug.debug_heex_annotations && "source files and component names"
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(", ")
+  end
+
+  # Development has code_reloader or debug_errors on, or serves this machine only.
+  defp public?({_, conf, _}) do
+    conf = Map.new(conf)
+
+    conf[:code_reloader] != true and conf[:debug_errors] != true and
+      (public_host?(conf[:url]) or Enum.any?([conf[:http], conf[:https]], &public_ip?/1))
+  end
+
+  defp public_host?(url) when is_list(url),
+    do: to_string(url[:host] || "localhost") not in ["localhost", "127.0.0.1", "::1"]
+
+  defp public_host?(_), do: false
+
+  defp public_ip?(opts) when is_list(opts) and opts != [] do
+    case opts[:ip] do
+      {127, _, _, _} -> false
+      {0, 0, 0, 0, 0, 0, 0, 1} -> false
+      _ -> true
+    end
+  end
+
+  defp public_ip?(_), do: false
+
   # The assign that grew most through the window, by more than 1 KB a second.
   defp growing_assign(rows) when is_list(rows) do
     rows
@@ -629,7 +718,13 @@ defmodule OtpDebugMcp.Phoenix do
     by module. pubsub: subscriptions, and topics with most subscribers
     (each gets every broadcast). window: LiveView callbacks (mount,
     handle_params, handle_event), channel messages and requests, slowest
-    first, from Phoenix's telemetry. Next step: process_info on a
+    first, from Phoenix's telemetry. live_view_debug: LiveView's debug
+    annotations as configured now (templates keep what they were compiled
+    with). With debug_attributes, tags carry their template line in
+    data-phx-loc, and in the browser an open page's LiveView container has
+    its process's pid in data-phx-pid: from a page that misbehaves, give
+    that pid to process_info. With debug_heex_annotations, HTML comments
+    name the component and file:line each part came from. Next step: process_info on a
     biggest_process; module_code on the view's handle_info and
     handle_event.
     """

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+From a page in the browser to its process, with LiveView's debug
+annotations.
+
+- `phoenix` reports whether LiveView's `debug_attributes` and
+  `debug_heex_annotations` are configured (`live_view_debug`). With the
+  first, an open page carries its process's pid, in `data-phx-pid`, and
+  the tool says to start from it. On a node that looks like production it
+  warns that they're on: pages then show visitors pids, source files and
+  line numbers.
+- `call_latency` takes a pid written `#PID<0.123.0>`, as the other tools
+  did already.
+- The LiveView demo has both annotations on, and loads LiveView's
+  JavaScript, so its dashboard is live in a real browser. Walkthrough 38
+  goes from its slow button to the line behind it.
+- The README compares the tool with Voyager and observer_cli.
+
 ## 0.17.1
 
 A Hologram demo, and `hologram` corrected on streams blocked writing

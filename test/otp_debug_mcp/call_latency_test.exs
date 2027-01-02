@@ -71,6 +71,8 @@ defmodule OtpDebugMcp.CallLatencyTest do
     # The pid as the node writes it, as other tools give it.
     pid = TestTarget.call(target, :erlang, :whereis, [:inventory])
     text = TestTarget.call(target, :erlang, :pid_to_list, [pid])
+    # As Elixir prints it, and LiveView's data-phx-pid in a page.
+    assert {:ok, _} = latency(%{process: "#PID#{text}", duration_ms: 500})
 
     assert {:ok, %{"module" => "OtpDebugMcp.Fixtures.Inventory"}} =
              latency(%{process: to_string(text), duration_ms: 500})
