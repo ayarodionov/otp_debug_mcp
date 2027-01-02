@@ -17,7 +17,8 @@ defmodule OtpDebugMcp.Capabilities do
      "record (start it before), history, wait_for_problem (watch until it happens)"},
     {"Many nodes", "cluster (compare them, find the odd one out)"},
     {"Sockets and ports", "socket_tuning, port_info, trace_port"},
-    {"The code as it runs", "module_code (macros expanded), benchmark"},
+    {"The code as it runs",
+     "module_code (macros expanded), source_check (is your checkout that version?), benchmark"},
     {"Your stack",
      "phoenix, hologram, bandit, cowboy, ranch, yaws, postgrex, mnesia, rabbitmq, emqx, " <>
        "ejabberd, riak_core, shackle, telemetry"},

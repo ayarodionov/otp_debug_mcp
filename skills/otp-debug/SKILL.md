@@ -73,6 +73,11 @@ raw introspection when a purpose-built tool exists.
      it again later, and with `stop: true` when done. If `diagnose`'s
      `logs` check says no file and no RingLogger keeps the node's logs,
      errors from before you connected are gone: start the watch early.
+   - Before reading a cause or writing a fix in the user's checkout, or
+     when a stack trace's line doesn't fit the source → `source_check`
+     with the checkout's path. On `differs`, say so and don't quote that
+     source as what runs: use `module_code`, or ask for the version
+     deployed. `same_lines` is likely, not certain; say that too.
    - A fix or deploy that doesn't seem to take → `stale_code` (in
      `diagnose`): modules whose `.beam` on the code path differs from the
      code running, and processes still in a module's old code after a hot

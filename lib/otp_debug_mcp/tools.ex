@@ -2101,6 +2101,41 @@ defmodule OtpDebugMcp.Tools do
     defp describe_error(other), do: Format.inspect(other)
   end
 
+  defmodule SourceCheck do
+    @moduledoc """
+    Whether source code on this machine is the version the node runs. Use
+    it before reading a cause or writing a fix in the user's checkout,
+    and when a stack trace's lines don't fit the source. Give the
+    project's directory (or one application's, or one source file); it
+    compares every module defined there that the node has loaded: the
+    compiled code against the checkout's own builds, and the line each
+    function is on, which works without a build and with a stripped
+    release. It says which modules and functions differ, the versions of
+    the node's applications, and the checkout's commit and uncommitted
+    changes. It only reads files; nothing is compiled.
+    """
+    use Anubis.Server.Component, type: :tool
+    use OtpDebugMcp.Approval
+
+    alias OtpDebugMcp.Tools
+
+    schema do
+      field(:path, {:required, :string},
+        description:
+          "The checkout, as an absolute path on the machine this server runs on: a project's directory, or one .ex or .erl file"
+      )
+
+      field(:module, :string, description: "Only this module, e.g. MyApp.Worker or my_module")
+    end
+
+    def perform(%{path: path} = params, frame) do
+      case OtpDebugMcp.SourceCheck.report(path, params[:module]) do
+        {:ok, result} -> Tools.json_response(frame, result)
+        {:error, reason} -> Tools.error_response(frame, reason)
+      end
+    end
+  end
+
   defmodule ModuleCode do
     @moduledoc """
     What a module on the target really contains, including the functions

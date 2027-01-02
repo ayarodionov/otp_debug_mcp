@@ -386,6 +386,11 @@ defmodule OtpDebugMcp.Approval do
   def step("module_code", %{module: m}),
     do: {:read, "Reads the module #{m}'s code from the node."}
 
+  def step("source_check", %{path: p}),
+    do:
+      {:read,
+       "Reads the source files under #{p} on this machine, and the md5 and .beam files of the same modules on the node, to compare them."}
+
   def step("snapshot", %{action: a}),
     do: {:read, "#{String.capitalize(to_string(a))}s a snapshot of the node's counts."}
 

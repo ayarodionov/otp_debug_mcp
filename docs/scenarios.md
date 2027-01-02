@@ -1322,6 +1322,14 @@ running code returns. Against the deploy demo
 different on disk, and a trace showed the running code still taking 5%
 off (walkthrough 16).
 
+The other way round, the node is right and the source on your machine is
+another version: you read the cause in code that isn't running, and a
+stack trace's line points to an unrelated function. `source_check` takes
+your checkout's path and compares it with the modules the node has
+loaded, by their compiled code and by the line each function is on.
+Against a node with LiveView 1.2.13, it found the 1.2.18 source wrong: 8
+of the 17 modules loaded had functions on other lines.
+
 **Typical findings.** A deploy that copied files and didn't load them
 (no release upgrade, no restart), a module loaded on one node of a
 cluster and not the others, a receive loop that calls itself locally and

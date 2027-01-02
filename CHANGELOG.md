@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `source_check`, a new tool: whether the source checkout on your machine
+  is the version the node runs, so that a cause isn't looked for, or a
+  fix written, in the wrong one. It compares the modules defined there
+  with those loaded on the node: compiled code against the checkout's
+  builds, and the line each function is on, for which no build is needed
+  and a stripped release is enough. It says which functions differ, and
+  when it can't tell.
+
 ## 0.18.0
 
 From a page in the browser to its process, with LiveView's debug

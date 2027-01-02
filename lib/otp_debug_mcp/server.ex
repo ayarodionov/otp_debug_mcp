@@ -47,6 +47,7 @@ defmodule OtpDebugMcp.Server do
   component(Tools.TracePort)
   component(Tools.Profile)
   component(Tools.ModuleCode)
+  component(Tools.SourceCheck)
   component(Tools.Cluster)
   component(Tools.Snapshot)
   component(Tools.Record)
@@ -83,7 +84,7 @@ defmodule OtpDebugMcp.Server do
      - a problem that comes and goes: record, then wait_for_problem, called again until it reports one
      - slow requests where telemetry exists (Phoenix, Ecto, Oban): telemetry before any tracing
      - a library or server the node runs has its own tool: phoenix, hologram, bandit, cowboy, ranch, yaws, postgrex, mnesia, shackle, riak_core, rabbitmq, emqx, ejabberd
-  4. A conclusion says only what was measured. Read the code (module_code) before proposing a fix, and say what you didn't verify.
+  4. A conclusion says only what was measured. Read the code (module_code) before proposing a fix, run source_check before reading or changing the user's checkout, and say what you didn't verify.
 
   Safety, since the node may be production:
   - Keep trace_calls small (20 events, 10 s, one module), and never trace gen_server, gen or other hot standard-library modules themselves. Keep profile to one module and a few seconds.
