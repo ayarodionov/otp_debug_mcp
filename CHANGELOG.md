@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 From a page in the browser to its process, with LiveView's debug
 annotations.
