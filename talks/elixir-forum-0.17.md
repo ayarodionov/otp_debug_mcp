@@ -1,4 +1,4 @@
-Title: otp_debug_mcp 0.17 - AI-assisted debugging of running Erlang and Elixir nodes
+Title: AI-assisted debugging of running Erlang and Elixir nodes: otp_debug_mcp 0.17
 
 Category: News › News & Updates
 Tags: ai, claude, debugging, hologram, library-update, observability
