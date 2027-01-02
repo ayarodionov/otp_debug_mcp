@@ -39,18 +39,96 @@ tools, skill and approval dialogs were tested, without a model.
 
 ## Codex
 
-For OpenAI's Codex CLI, its IDE extension and the desktop app, which share
-one configuration, `~/.codex/config.toml`.
+Use a local Codex session on a machine that can reach the node. The CLI,
+IDE extension and desktop app on the same host share
+[`~/.codex/config.toml`](https://developers.openai.com/codex/mcp/).
+The MCP server provides the tools. The [skill](https://developers.openai.com/codex/skills/)
+tells Codex how to use them. You can check each separately.
 
-**The server**:
+### Register the server and link the skill
+
+For a [downloaded release](../README.md#download-a-release), set these
+paths in a terminal:
 
 ```sh
-codex mcp add otp-debug -- ~/.local/otp_debug_mcp/bin/otp_debug_mcp start
+root="$HOME/.local/otp_debug_mcp"
+server="$root/bin/otp_debug_mcp"
+skill_dir="$root/skills/otp-debug"
 ```
 
-`codex mcp list` should then show `otp-debug` as enabled. That's enough if
-your targets use `~/.erlang.cookie`. For another cookie, and for longer
-calls, edit the entry it made in `~/.codex/config.toml`:
+For a [source build](../README.md#build-from-source), run this instead
+from the root of the checkout, after building the release:
+
+```sh
+server="$PWD/_build/prod/rel/otp_debug_mcp/bin/otp_debug_mcp"
+skill_dir="$PWD/skills/otp-debug"
+```
+
+In the same terminal, check the version and register the server for all
+projects. A source build runs the last release you built. If the version
+is old, rebuild with `MIX_ENV=prod mix release`.
+
+```sh
+"$server" --version
+codex mcp add otp-debug -- "$server" start
+codex mcp get otp-debug
+```
+
+Check that `get` shows `enabled: true`, the executable you chose and
+`args: start`.
+
+Without the CLI, add the server in **Settings → MCP servers** in the
+desktop app or the **MCP servers** menu in the IDE extension. Choose
+STDIO, name it `otp-debug`, use the full path printed by `echo "$server"`
+as the command and `start` as its argument. Save and restart the app or
+extension.
+
+For any of these clients, link the skill once so it follows upgrades.
+For just one project, use its `.agents/skills` directory in both commands.
+
+```sh
+mkdir -p "$HOME/.agents/skills"
+ln -s "$skill_dir" "$HOME/.agents/skills/"
+```
+
+### Check it in a session
+
+Start a fresh `codex` session. In the CLI, look for `otp-debug` in both
+`/mcp` (active servers) and `/skills` (playbooks). `codex mcp get` only
+checks the saved configuration.
+
+To try [walkthrough 2](walkthroughs.md#2-a-crash-loop-under-the-restart-limit),
+run the payments demo in a second terminal from this checkout with Elixir
+installed. Leave it running for ten seconds so the supervisor has a
+history of restarts.
+
+```sh
+echo "payments_ex@$(hostname -s)"
+env -u GATEWAY_URL elixir --sname payments_ex --no-halt examples/elixir/src/payments.exs
+```
+
+Use the node name printed above in this prompt:
+
+> $otp-debug Payments fail intermittently on `payments_ex@yourhost`.
+> Use only the otp-debug MCP tools. Connect, run diagnose and tell me
+> which process fails, why, and how often. If the tools are unavailable,
+> say so and stop.
+
+Look for `connect` and `diagnose` in the session's tool calls. Expect
+`Payments.Gateway` to crash on the port `443x` about once a second,
+below the supervisor's limit of 15 restarts in 10 seconds. Stop the
+demo with Ctrl+C twice in its terminal.
+
+If the skill appears but the tools are missing, check the command path
+with `codex mcp get otp-debug` and look for startup errors when Codex
+opens. If `connect` runs but can't reach the demo, check the node name
+with `epmd -names` and check the cookie.
+
+### Cookies, timeouts and approvals
+
+By default the server uses `~/.erlang.cookie`. For another cookie or
+long calls, edit the existing entry in `~/.codex/config.toml`. Keep
+your own command path.
 
 ```toml
 [mcp_servers.otp-debug]
@@ -60,47 +138,31 @@ env_vars = ["OTP_DEBUG_MCP_COOKIE"]
 tool_timeout_sec = 120
 ```
 
-- `env_vars` passes the cookie on from the environment Codex was started
-  in, so it isn't in the file: `export OTP_DEBUG_MCP_COOKIE=...` first. An
-  app started from the Dock doesn't have your shell's variables; for it,
-  give the value with `env = { OTP_DEBUG_MCP_COOKIE = "your-cookie" }`.
-  The server's other settings go in either the same way.
-- `tool_timeout_sec` is 60 by default, and `wait_for_problem` can take 80.
+- `env_vars` forwards the cookie from the environment Codex starts in.
+  Set it before launching Codex. An app opened from the Dock may lack
+  your shell's variables. Keep the cookie out of chat and version control.
+- `wait_for_problem` can wait 80 seconds, longer than the default
+  60-second tool timeout.
+- To [approve each step](../README.md#asking-before-every-step), add
+  `env = { OTP_DEBUG_MCP_CONFIRM = "all" }` to the same entry and restart
+  Codex. `load_module` always asks for approval. Both dialogs were tested
+  with Codex 0.180.
 
-**The playbook**, as a skill, for every project:
+### Docker and removal
 
-```sh
-mkdir -p ~/.agents/skills
-ln -s ~/.local/otp_debug_mcp/skills/otp-debug ~/.agents/skills/otp-debug
-```
-
-It's a link, so it stays current when you upgrade the server. For one
-project, put it in the project's `.agents/skills` instead.
-
-**Use it**: start `codex`, check with `/mcp` that `otp-debug` is there, and
-describe the problem. Codex picks the skill by itself, or name it with `$`:
-
-> $otp-debug Connect to myapp@127.0.0.1 and find out why memory keeps
-> growing.
-
-**A node in a Docker container**: register `otp-debug-docker` instead,
-which finds the node's name and cookie (see
-[production.md](production.md#run-the-server-next-to-the-container)):
+For [a node in Docker](production.md#run-the-server-next-to-the-container),
+pull the server image first so the download doesn't exceed Codex's
+10-second startup timeout. With a downloaded release, use this in place
+of the `codex mcp add` command above, replacing `myapp` with the container
+name. The wrapper finds the node's name and cookie.
 
 ```sh
 codex mcp add otp-debug --env OTP_DEBUG_DOCKER_CONTAINER=myapp \
   -- ~/.local/otp_debug_mcp/bin/otp-debug-docker
 ```
 
-Pull the server's image first, as described there: Codex gives a server
-10 seconds to start, which the download would exceed.
-
-Codex shows the dialogs in which `load_module` and `OTP_DEBUG_MCP_CONFIRM`
-ask for your approval (tested with Codex 0.180). Codex in the cloud can't
-reach nodes on your machine or network: use it locally.
-
-To remove it: `codex mcp remove otp-debug`, and
-`rm ~/.agents/skills/otp-debug`.
+To remove the server, run `codex mcp remove otp-debug`. To remove the
+skill link created above, run `unlink ~/.agents/skills/otp-debug`.
 
 ## Cursor
 
