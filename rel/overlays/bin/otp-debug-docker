@@ -1,0 +1,200 @@
+#!/bin/sh
+# Runs the otp_debug_mcp server in a container next to an app's container,
+# as the MCP server command for Claude Code. It finds the container that
+# runs an Erlang VM, and the node's name and cookie, so connect needs
+# neither. The app needs no changes and publishes no ports.
+#
+#   otp-debug-docker          find the node and run the server
+#   otp-debug-docker --list   show the nodes it finds, and run nothing
+#
+#   OTP_DEBUG_DOCKER_CONTAINER  the app's container, by name or ID (default:
+#                               the only one running an Erlang VM)
+#   OTP_DEBUG_DOCKER_NODE       the node's name (default: found)
+#   OTP_DEBUG_MCP_COOKIE        the node's cookie (default: found)
+#   OTP_DEBUG_DOCKER_IMAGE      the server image (default: this release's,
+#                               ghcr.io/ayarodionov/otp_debug_mcp:<version>)
+#
+# The other OTP_DEBUG_MCP_* settings and ERL_FLAGS are passed on. The cookie
+# goes to the server in its environment; it isn't printed.
+#
+# Register it with Claude Code, in the app's project, e.g.:
+#   claude mcp add otp-debug --scope local \
+#     -e OTP_DEBUG_DOCKER_CONTAINER=myapp -- /path/to/bin/otp-debug-docker
+set -eu
+list=false
+case "${1:-}" in
+  --help | -h | help)
+    # This header, without the comment marks.
+    sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'
+    exit 0
+    ;;
+  --list) list=true ;;
+  "" | start) ;;
+  *)
+    echo "otp-debug-docker: unknown argument $1 (see --help)" >&2
+    exit 2
+    ;;
+esac
+
+# stdout is the protocol's, so everything said here goes to stderr.
+fail() {
+  echo "otp-debug-docker: $*" >&2
+  exit 1
+}
+tab=$(printf '\t')
+
+command -v docker >/dev/null 2>&1 || fail "docker isn't on the PATH"
+docker version >/dev/null 2>&1 || fail "docker doesn't answer: is it running?"
+
+# Runs inside the app's container, as root. For each Erlang VM there that
+# isn't a remote shell, from its command line: the node's name, its
+# -erl_epmd_port and -proto_dist (- if not given), where the cookie is from,
+# and the cookie. The VM's command line has what vm.args and ERL_FLAGS gave,
+# and always -bindir and -progname, whatever its program is called.
+# A node named after the VM started (RabbitMQ) is only known to epmd.
+# EMQX listens on 4370 without epmd, plus the number its name ends in.
+# shellcheck disable=SC2016
+probe='
+host=$(cat /proc/sys/kernel/hostname)
+for p in /proc/[0-9]*; do
+  tr "\000" "\n" <"$p/cmdline" 2>/dev/null | {
+    bindir= progname= ekka=
+    flag= name= long= cookie= home= port=- proto=- from="its command line"
+    while read -r a; do
+      case "$flag" in
+        -name) name=$a long=true ;;
+        -sname) name=$a long= ;;
+        -setcookie) cookie=$a ;;
+        -home) home=$a ;;
+        -bindir) bindir=$a ;;
+        -progname) progname=$a ;;
+        -epmd_module) [ "$a" != ekka_epmd ] || ekka=true ;;
+        -erl_epmd_port) port=$a ;;
+        -proto_dist) proto=$a ;;
+      esac
+      flag=$a
+      case "$a" in
+        -remsh | --remsh) exit 0 ;;
+        -extra) break ;;
+      esac
+    done
+    [ "$bindir" ] && [ "$progname" ] || exit 0
+    if [ -z "$name" ]; then
+      name=$("$bindir/epmd" -names 2>/dev/null | sed -n "s/^name \(.*\) at port .*/\1/p")
+      case "$name" in *"
+"*) name= ;; esac
+    fi
+    if [ "$ekka" ]; then
+      n=$(printf "%s" "${name%%@*}" | sed "s/.*[^0-9]//; s/^0*//")
+      port=$((4370 + ${n:-0}))
+    fi
+    case "$name" in
+      "" | *@*) ;;
+      *) if [ "$long" ]; then name=$name@$(hostname -f); else name=$name@${host%%.*}; fi ;;
+    esac
+    if [ -z "$cookie" ]; then
+      for f in "$home/.erlang.cookie" "$home/.config/erlang/.erlang.cookie"; do
+        if [ -r "$f" ]; then cookie=$(cat "$f") from=$f; break; fi
+      done
+    fi
+    [ "$cookie" ] || from=-
+    printf "%s\t%s\t%s\t%s\t%s\n" "${name:--}" "$port" "$proto" "$from" "$cookie"
+  }
+done
+'
+
+# The containers to look in: the one given, or those that run an Erlang VM,
+# which docker top tells without running anything in them. Containers of
+# this server run one too.
+if [ "${OTP_DEBUG_DOCKER_CONTAINER:-}" ]; then
+  running=$(docker inspect --format '{{.State.Running}}' "$OTP_DEBUG_DOCKER_CONTAINER" 2>/dev/null) ||
+    fail "there is no container $OTP_DEBUG_DOCKER_CONTAINER"
+  [ "$running" = true ] || fail "the container $OTP_DEBUG_DOCKER_CONTAINER isn't running"
+  containers=$OTP_DEBUG_DOCKER_CONTAINER
+else
+  containers=
+  for c in $(docker ps --format '{{.Names}}|{{.Label "org.opencontainers.image.source"}}' |
+    sed '/|https:\/\/github.com\/ayarodionov\/otp_debug_mcp$/d; s/|.*//'); do
+    if docker top "$c" -eo pid,args 2>/dev/null | grep -q -e ' -bindir .* -progname '; then
+      containers="$containers $c"
+    fi
+  done
+  [ "$containers" ] || fail "no running container has an Erlang VM in it"
+fi
+
+# One line for each node: the container, then the probe's fields.
+found=
+for c in $containers; do
+  nodes=$(docker exec -u 0 "$c" sh -c "$probe" 2>/dev/null) || nodes=
+  [ "$nodes" ] || nodes="-$tab-$tab-$tab-$tab"
+  found="$found$(printf '%s\n' "$nodes" | sed "s/^/$c$tab/")
+"
+done
+found=$(printf '%s' "$found")
+
+describe() {
+  printf '%s\n' "$found" | while IFS="$tab" read -r c node port proto from _; do
+    [ "$node" != - ] || node="(no node name found)"
+    [ "$from" != - ] || from="not found"
+    echo "  $c: $node, cookie: $from"
+  done
+}
+
+if $list; then
+  describe
+  exit 0
+fi
+
+# With a node's name given, its line if it was found, else the container's
+# first, for the cookie.
+node=${OTP_DEBUG_DOCKER_NODE:-}
+if [ "$node" ]; then
+  line=$(printf '%s\n' "$found" | awk -F "$tab" -v n="$node" '$2 == n')
+  [ "$line" ] || line=$found
+else
+  line=$(printf '%s\n' "$found" | awk -F "$tab" '$2 != "-"')
+  [ "$line" ] || fail "no node name found, in:
+$(describe)
+The node may not be distributed, or be named after it started. If you know its
+name, set OTP_DEBUG_DOCKER_NODE."
+fi
+if [ "$(printf '%s\n' "$line" | wc -l)" -gt 1 ]; then
+  fail "more than one node found:
+$(describe)
+Say which with OTP_DEBUG_DOCKER_CONTAINER, and OTP_DEBUG_DOCKER_NODE if they
+share a container."
+fi
+
+IFS="$tab" read -r container name port proto from cookie <<END
+$line
+END
+node=${node:-$name}
+cookie=${OTP_DEBUG_MCP_COOKIE:-$cookie}
+[ "$cookie" ] || fail "no cookie found for $node in $container: set OTP_DEBUG_MCP_COOKIE"
+case "$proto" in
+  *_tls) fail "$node uses TLS distribution, which needs certificates too:
+see TLS distribution in docs/production.md" ;;
+esac
+
+# A node that doesn't use epmd is dialed on its port.
+flags=${ERL_FLAGS:-}
+[ "$port" = - ] || flags="$flags -erl_epmd_port $port"
+[ "$proto" != inet6_tcp ] || flags="$flags -proto_dist $proto"
+
+# This script ships in the release's bin/, next to its version.
+vsn=$(cut -d' ' -f2 "$(dirname "$0")/../releases/start_erl.data" 2>/dev/null || echo latest)
+image=${OTP_DEBUG_DOCKER_IMAGE:-ghcr.io/ayarodionov/otp_debug_mcp:${vsn:-latest}}
+
+OTP_DEBUG_MCP_COOKIE=$cookie
+OTP_DEBUG_MCP_NODE=$node
+ERL_FLAGS=$flags
+export OTP_DEBUG_MCP_COOKIE OTP_DEBUG_MCP_NODE ERL_FLAGS
+echo "otp-debug-docker: $node, in the container $container" >&2
+
+# -e with no value takes it from the environment, and leaves out what isn't
+# set there.
+exec docker run -i --rm --network "container:$container" \
+  -e OTP_DEBUG_MCP_COOKIE -e OTP_DEBUG_MCP_NODE -e ERL_FLAGS \
+  -e OTP_DEBUG_MCP_CONFIRM -e OTP_DEBUG_MCP_READ_ONLY \
+  -e OTP_DEBUG_MCP_ALLOW_EVAL -e OTP_DEBUG_MCP_AUDIT_LOG \
+  "$image"

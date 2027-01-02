@@ -9,6 +9,16 @@
   builds, and the line each function is on, for which no build is needed
   and a stripped release is enough. It says which functions differ, and
   when it can't tell.
+- Forecasts: `snapshot` diffs (`forecast`) and `history` say when the
+  atoms, processes, ports or the container's memory reach their limit at
+  the rate they grow, and what happens then: "the atom table is full in
+  about 17 min". `history` says it only of growth that is steady and still
+  going on, and neither looks far beyond the time it watched.
+- `bin/otp-debug-docker` in the release, for nodes in Docker containers:
+  registered as the server's command, it finds the container running an
+  Erlang VM, the node's name and its cookie, and runs the server beside
+  it. `--list` shows what it finds. `connect` needs no `node` then: it
+  defaults to the new setting `OTP_DEBUG_MCP_NODE`.
 
 ## 0.18.0
 

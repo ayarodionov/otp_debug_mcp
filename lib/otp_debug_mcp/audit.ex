@@ -75,7 +75,7 @@ defmodule OtpDebugMcp.Audit do
     :ok
   end
 
-  defp node_of("connect", %{node: node}), do: node
+  defp node_of("connect", params), do: Target.node_or_default(params[:node])
   defp node_of(_name, _params), do: Target.connected_node() |> then(&(&1 && to_string(&1)))
 
   defp arguments(params) do

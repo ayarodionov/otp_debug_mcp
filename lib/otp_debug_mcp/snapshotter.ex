@@ -9,7 +9,7 @@ defmodule OtpDebugMcp.Snapshotter do
 
   use Agent
 
-  alias OtpDebugMcp.Target
+  alias OtpDebugMcp.{Forecast, Target}
 
   # Sum of every process's mailbox; processes that exit mid-scan return
   # `undefined` and are skipped by the generator pattern.
@@ -75,6 +75,7 @@ defmodule OtpDebugMcp.Snapshotter do
              total_message_queue_delta: new.total_mq - old.total_mq,
              os_memory_delta_mb: mb_delta(new.os_memory, old.os_memory),
              native_memory_delta_mb: mb_delta(outside(new), outside(old)),
+             forecast: forecast(old, new, ours),
              excluded_footprint_of_this_tool: %{
                atoms: ours.atoms,
                code_mb: Float.round(ours.code_bytes / 1_048_576, 2)
@@ -91,7 +92,11 @@ defmodule OtpDebugMcp.Snapshotter do
              native_memory and native_code checks). port_delta_by_type and \
              port_delta_by_owner say which kind of port grew and which \
              processes opened them: steady growth is sockets or programs never \
-             closed. The deltas \
+             closed. forecast says when the atoms, processes, ports or the \
+             container's memory reach their limit at this window's rate, where \
+             that's near enough to say from a window this long; two readings \
+             can't tell steady growth from a burst, so confirm with another \
+             diff. The deltas \
              exclude what this tool itself added to the node in the window \
              (atoms it sent, code it caused to load), shown in \
              excluded_footprint_of_this_tool.\
@@ -99,6 +104,27 @@ defmodule OtpDebugMcp.Snapshotter do
            }}
         end
     end
+  end
+
+  # The OS's memory for the node, which is what the container's limit
+  # counts, and the rest without what this tool added.
+  defp forecast(old, new, ours) do
+    points = fn a, b ->
+      [{0, a}, {DateTime.diff(new.at, old.at, :millisecond) / 1000, b}]
+    end
+
+    series = %{
+      atoms: points.(old.atom_count + ours.atoms, new.atom_count),
+      processes: points.(old.process_count, new.process_count),
+      ports: points.(old.port_count, new.port_count)
+    }
+
+    series =
+      if is_integer(old.os_memory) and is_integer(new.os_memory),
+        do: Map.put(series, :memory, points.(old.os_memory, new.os_memory)),
+        else: series
+
+    Forecast.texts(series, Forecast.limits())
   end
 
   # The types whose count changed, and the owners that gained the most

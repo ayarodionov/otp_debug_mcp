@@ -2,6 +2,8 @@
 
 Usage: mcp_smoke.py BINARY NODE [TRACE_MODULE]
 
+An empty NODE connects to the server's default, OTP_DEBUG_MCP_NODE.
+
 Exits non-zero on any non-JSON line on stdout, a tool error, a trace that
 returns no events, a profile in which no function was called, or a server
 that doesn't exit with status 0 when stdin closes.
@@ -61,7 +63,7 @@ def call(i, name, args):
     return err, text
 
 
-err, text = call(3, "connect", {"node": target})
+err, text = call(3, "connect", {"node": target} if target else {})
 print("connect ->", "ERROR" if err else "ok", text[:200])
 
 # This client can't ask the user to approve anything, so no loading.

@@ -73,6 +73,21 @@ defmodule OtpDebugMcp.ToolsTest do
       assert node == Atom.to_string(target.node)
     end
 
+    test "without a node: the server's default, if it has one", %{target: target} do
+      name = Atom.to_string(target.node)
+      assert {:error, text} = call_tool(Tools.Connect, %{})
+      assert text =~ "OTP_DEBUG_MCP_NODE"
+
+      System.put_env("OTP_DEBUG_MCP_NODE", name)
+      on_exit(fn -> System.delete_env("OTP_DEBUG_MCP_NODE") end)
+
+      assert {:ok, %{"connected" => ^name}} =
+               call_tool_json(Tools.Connect, %{cookie: target.cookie})
+
+      assert {:changes, what} = OtpDebugMcp.Approval.step("connect", %{})
+      assert what =~ name
+    end
+
     test "says how long the node has run", %{target: target} do
       params = %{node: Atom.to_string(target.node), cookie: target.cookie}
 

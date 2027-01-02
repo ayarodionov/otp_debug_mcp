@@ -224,10 +224,10 @@ defmodule OtpDebugMcp.Approval do
   @doc false
   def step(name, params)
 
-  def step("connect", %{node: node}),
+  def step("connect", params),
     do:
       {:changes,
-       "Connects to #{node} as a hidden node, and loads recon's modules there if it lacks them."}
+       "Connects to #{Target.node_or_default(params[:node]) || "a node"} as a hidden node, and loads recon's modules there if it lacks them."}
 
   def step("diagnose", %{quick: true}),
     do:

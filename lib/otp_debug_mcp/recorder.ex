@@ -23,7 +23,7 @@ defmodule OtpDebugMcp.Recorder do
   when to when, and which processes and tables did it.
   """
 
-  alias OtpDebugMcp.{Checks, Format}
+  alias OtpDebugMcp.{Checks, Forecast, Format}
 
   @name :otp_debug_mcp_recorder
   @top 5
@@ -293,7 +293,8 @@ defmodule OtpDebugMcp.Recorder do
 
   @doc """
   The conclusions from a report of `read/1`: over its last `minutes`, or
-  all it kept. With `raw: true`, the samples too.
+  all it kept. With `raw: true`, the samples too. With `limits:`, from
+  `OtpDebugMcp.Forecast.limits/1`, also when what grows reaches them.
   """
   def history(report, opts \\ []) do
     samples =
@@ -318,7 +319,8 @@ defmodule OtpDebugMcp.Recorder do
       base
       |> Map.merge(%{
         conclusions:
-          Enum.map(problems(samples, now), & &1.text) ++
+          forecasts(samples, opts[:limits] || %{}) ++
+            Enum.map(problems(samples, now), & &1.text) ++
             busiest(samples) ++ gaps(samples, report) ++ failures(report),
         busiest_process: busiest_field(samples)
       })
@@ -333,6 +335,21 @@ defmodule OtpDebugMcp.Recorder do
       end)
       |> then(fn h -> if opts[:raw], do: Map.put(h, :raw, raw(samples)), else: h end)
     end
+  end
+
+  # The VM's own memory stands for the node's: the samples don't have the OS's.
+  defp forecasts(samples, limits) do
+    points = fn path -> for s <- samples, v = get_in(s, path), is_number(v), do: {s.at, v} end
+
+    Forecast.texts(
+      %{
+        atoms: points.([:counts, :atoms]),
+        processes: points.([:counts, :processes]),
+        ports: points.([:counts, :ports]),
+        memory: points.([:memory, :total])
+      },
+      limits
+    )
   end
 
   @doc """

@@ -58,9 +58,10 @@ jobs:
           docker run -d --name shop -v "$PWD/examples/erlang:/demo:ro" erlang:28-slim sh -c \
             "mkdir -p /tmp/ebin && erlc -o /tmp/ebin /demo/src/price_cache.erl && exec erl -sname shop -setcookie smoke -pa /tmp/ebin -noshell -eval 'price_cache:start()'"
           sleep 5
-          printf '#!/bin/sh\nexec docker run -i --rm --network container:shop -e OTP_DEBUG_MCP_COOKIE otp-debug-mcp:test "$@"\n' > server.sh
-          chmod +x server.sh
-          OTP_DEBUG_MCP_COOKIE=smoke python3 scripts/mcp_smoke.py ./server.sh "shop@$(docker exec shop hostname)" price_cache
+          # It finds the container, the node's name and its cookie.
+          rel/overlays/bin/otp-debug-docker --list | tee /dev/stderr | grep -q "shop: shop@$(docker exec shop hostname)"
+          OTP_DEBUG_DOCKER_IMAGE=otp-debug-mcp:test \
+            python3 scripts/mcp_smoke.py rel/overlays/bin/otp-debug-docker "" price_cache
 
       - uses: docker/login-action@v4
         with:

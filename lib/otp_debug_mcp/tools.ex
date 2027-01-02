@@ -95,8 +95,10 @@ defmodule OtpDebugMcp.Tools do
     alias OtpDebugMcp.{Target, Tools}
 
     schema do
-      field(:node, {:required, :string},
-        description: "Target node name, e.g. myapp@127.0.0.1 or myapp@hostname"
+      field(:node, :string,
+        description:
+          "Target node name, e.g. myapp@127.0.0.1 or myapp@hostname. Omit to use the " <>
+            "server's OTP_DEBUG_MCP_NODE, which otp-debug-docker sets to the node it found"
       )
 
       field(:cookie, :string,
@@ -106,7 +108,21 @@ defmodule OtpDebugMcp.Tools do
       )
     end
 
-    def perform(%{node: node} = params, frame) do
+    def perform(params, frame) do
+      case Target.node_or_default(params[:node]) do
+        nil ->
+          Tools.error_response(
+            frame,
+            "No node given, and the server has no default (OTP_DEBUG_MCP_NODE): pass node, " <>
+              "e.g. myapp@127.0.0.1. Ask the user for it if you don't know it."
+          )
+
+        node ->
+          connect(node, params, frame)
+      end
+    end
+
+    defp connect(node, params, frame) do
       case Target.connect(node, params[:cookie]) do
         {:ok, %{recon: recon}} ->
           Tools.json_response(
@@ -122,7 +138,7 @@ defmodule OtpDebugMcp.Tools do
           )
 
         {:error, reason} ->
-          Tools.error_response(frame, "#{inspect(reason)}. " <> connect_hints())
+          Tools.error_response(frame, "#{node}: #{inspect(reason)}. " <> connect_hints())
       end
     end
 
@@ -1852,7 +1868,9 @@ defmodule OtpDebugMcp.Tools do
     Capture a system snapshot, or diff against the previous one. Growth over
     time (memory, process count, queue lengths, ETS sizes) is far more
     diagnostic than any point-in-time number: take a snapshot, wait, diff.
-    Diffs exclude the atoms and code this tool itself adds to the node.
+    Diffs exclude the atoms and code this tool itself adds to the node, and
+    forecast when atoms, processes, ports or the container's memory reach
+    their limit at the rate they grew.
     """
     use Anubis.Server.Component, type: :tool
     use OtpDebugMcp.Approval
@@ -1970,7 +1988,8 @@ defmodule OtpDebugMcp.Tools do
     conclusions: what rose or fell (memory by category, processes, ports,
     atoms, run queue) from when to when, which processes' mailboxes and
     memory grew and where they were in their code, which ETS tables grew,
-    and the busiest process. Times are the node's clock, in UTC, with how
+    the busiest process, and when what still grows steadily reaches its
+    limit (atoms, processes, ports, the container's memory). Times are the node's clock, in UTC, with how
     long ago. For the hour before an incident, the recorder must have been
     started before it.
     """
@@ -1994,7 +2013,11 @@ defmodule OtpDebugMcp.Tools do
         {:ok, report} ->
           Tools.json_response(
             frame,
-            Recorder.history(report, minutes: params[:minutes], raw: params[:raw] == true)
+            Recorder.history(report,
+              minutes: params[:minutes],
+              raw: params[:raw] == true,
+              limits: OtpDebugMcp.Forecast.limits()
+            )
           )
 
         :none ->

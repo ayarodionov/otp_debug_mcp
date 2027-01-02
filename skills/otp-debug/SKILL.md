@@ -18,7 +18,9 @@ raw introspection when a purpose-built tool exists.
    no logs: if the node is back up, `recent_errors` there shows what led
    to it.
 1. **Connect first.** `connect(node, cookie?)`. If the user didn't give a node
-   name, ask for it (and check `epmd -names` on the target host for candidates).
+   name, call `connect()` without one: the server may have a default
+   (`otp-debug-docker` sets it to the node it found in a container). If it
+   has none, ask for the name (and check `epmd -names` on the target host for candidates).
    Its `uptime` is how long the node has run: if the user describes a
    problem older than that, the node restarted since, so say so.
    If connection fails, relay the hint in the error — it's usually the cookie

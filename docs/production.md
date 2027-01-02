@@ -200,6 +200,45 @@ docker pull ghcr.io/ayarodionov/otp_debug_mcp:0.18.0
 `docker build -t otp-debug-mcp .` in a checkout, and use `otp-debug-mcp`
 as the image name below.
 
+Then, in the app's project directory, register `bin/otp-debug-docker` from
+a downloaded release as the server's command, with your container's name:
+
+```sh
+claude mcp add otp-debug --scope local \
+  -e OTP_DEBUG_DOCKER_CONTAINER=myapp \
+  -- ~/.local/otp_debug_mcp/bin/otp-debug-docker
+```
+
+It finds the node's name and cookie, and starts the server's image beside
+the container. `connect` then needs neither:
+
+> Connect to the node and run diagnose.
+
+- Without `OTP_DEBUG_DOCKER_CONTAINER`, it takes the only container that
+  runs an Erlang VM. `otp-debug-docker --list` shows the nodes it finds,
+  and where each cookie is from, without printing it.
+- It reads the VM's command line inside the container (`docker exec`, as
+  root), which has what `vm.args`, the release's environment and
+  `ERL_FLAGS` gave. A cookie that isn't there comes from the
+  `.erlang.cookie` in the VM's home directory, and a name given after the
+  VM started, as RabbitMQ does, from the container's `epmd`. For a node
+  it can't find, set `OTP_DEBUG_DOCKER_NODE` and `OTP_DEBUG_MCP_COOKIE`.
+- The cookie goes to the server in its environment, so it stays out of the
+  conversation and of Claude Code's configuration.
+- It looks again each time the server starts. When the container was
+  restarted or replaced, use `/mcp` → `otp-debug` → **Reconnect**.
+- It uses the image of its own version. Set `OTP_DEBUG_DOCKER_IMAGE` for
+  another.
+
+It was tested with plain Erlang nodes (Debian and Alpine), a Mix release,
+RabbitMQ, EMQX and ejabberd.
+
+`--scope local` registers it for this project only. There it takes the
+place of a user-scope `otp-debug`: Claude Code uses the most specific
+scope's entry, and `claude mcp list` warns that both exist.
+
+#### By hand, without the release
+
 Find the node's name and cookie:
 
 - **Name:** `name@hostname`. `docker exec myapp hostname` prints the
@@ -210,7 +249,7 @@ Find the node's name and cookie:
   (`docker exec myapp printenv RELEASE_COOKIE`), the release's
   `releases/COOKIE` file, or `-setcookie` in `vm.args`.
 
-Then, in the app's project directory, register a server that runs in a
+In the app's project directory, register a server that runs in a
 container beside `myapp` (your container's name), with the node's cookie:
 
 ```sh
@@ -253,23 +292,6 @@ again gets a new hostname, so the node gets a new name too.
 load a fix, mount its directory into it, e.g. add
 `-v "$PWD/_build:/work/_build:ro"` to the `docker run` arguments, and give
 the path as the container sees it, under `/work/_build`.
-
-Claude Code can do the set-up, asking before each command:
-
-```sh
-claude "Set up otp_debug_mcp to debug the BEAM node in the Docker \
-container myapp, following 'Run the server next to the container' in \
-https://github.com/ayarodionov/otp_debug_mcp/blob/main/docs/production.md: \
-pull the server's image, find the node's name and cookie with docker \
-exec, register the server for this project as the doc shows, and \
-install the skill if it isn't installed. Check that each step worked, \
-and tell me the node name to connect to."
-```
-
-Claude needs the cookie to register the server. In testing, it passed
-the cookie from `docker exec` to `claude mcp add` through the shell,
-without printing it, but nothing guarantees that. Register by hand if the
-cookie must stay out of the conversation.
 
 ### Publish the node's port
 

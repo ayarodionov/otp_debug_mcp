@@ -59,6 +59,19 @@ defmodule OtpDebugMcp.Target do
   # compiles it there: both can take longer than a call's default 5 s.
   @connect_timeout 60_000
 
+  @doc """
+  The node named, or else the server's default, `OTP_DEBUG_MCP_NODE`; nil
+  if there is neither.
+  """
+  def node_or_default(node) when node in [nil, ""] do
+    case System.get_env("OTP_DEBUG_MCP_NODE") do
+      "" -> nil
+      default -> default
+    end
+  end
+
+  def node_or_default(node), do: node
+
   @doc "Connect to `node` (e.g. `:\"myapp@127.0.0.1\"`), using `cookie` if given."
   @spec connect(String.t(), String.t() | nil) :: {:ok, %{recon: map()}} | {:error, term()}
   def connect(node, cookie \\ nil) do

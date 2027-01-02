@@ -109,7 +109,9 @@ defmodule OtpDebugMcp.TestTarget do
   """
   def start(opts \\ []) do
     name =
-      Keyword.get_lazy(opts, :name, fn -> :"target_#{System.unique_integer([:positive])}" end)
+      Keyword.get_lazy(opts, :name, fn ->
+        :"target_#{System.pid()}_#{System.unique_integer([:positive])}"
+      end)
 
     cookie =
       Keyword.get_lazy(opts, :cookie, fn -> "cookie_#{System.unique_integer([:positive])}" end)

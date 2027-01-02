@@ -65,4 +65,20 @@ defmodule OtpDebugMcp.SnapshotTest do
     {:ok, diff} = Snapshotter.diff()
     assert diff.excluded_footprint_of_this_tool == %{atoms: 0, code_mb: 0.0}
   end
+
+  @tag timeout: 120_000
+  test "the diff says when the atom table will be full", %{target: target} do
+    warm_up()
+    {:ok, _} = Snapshotter.take()
+    {:ok, quiet} = Snapshotter.diff()
+    assert quiet.forecast == []
+
+    for i <- 1..3_000, do: TestTarget.call(target, :erlang, :binary_to_atom, ["leak_#{i}"])
+    Process.sleep(21_000)
+    {:ok, diff} = Snapshotter.diff()
+
+    assert [text] = diff.forecast
+    assert text =~ "the atom table is full in about"
+    assert text =~ "of 1,048,576 now"
+  end
 end
